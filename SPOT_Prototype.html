@@ -1,0 +1,2641 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>근교 워크스페이스 예약 · 프로토타입</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  :root{
+    --ink:#0a0a0a;
+    --ink-soft:#525252;
+    --ink-faint:#a3a3a3;
+    --line:#ececef;
+    --line-strong:#dcdde1;
+    --bg:#f3f4f6;
+    --card:#ffffff;
+    /* Accent: 주황 1종 (포인트 컬러) */
+    --accent:#ff5a1f;
+    --accent-soft:#ffe9dd;
+    --accent-deep:#c9410d;
+    /* 흑백 그레이 스케일 (구 g/b/p/o 자리) */
+    --chip-bg:#f1f2f4; --chip-tx:#16181c;
+    --booked:#eceef1;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(20,24,28,.04), 0 8px 24px rgba(20,24,28,.06);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{
+    font-family:"Pretendard Variable","Pretendard",system-ui,sans-serif;
+    background:#e9ebef;
+    color:var(--ink);
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100%;
+    padding:10px 16px 18px;
+    letter-spacing:-.01em;
+  }
+
+  /* ===== PRESENTER BAR ===== */
+  .presenter-bar{
+    position:sticky; top:8px; z-index:9999;
+    width:100%; max-width:1100px;
+    margin:0 0 16px;
+    padding:11px 16px 9px;
+    background:rgba(255,255,255,.96);
+    -webkit-backdrop-filter:blur(14px) saturate(180%);
+    backdrop-filter:blur(14px) saturate(180%);
+    border:1px solid rgba(20,24,28,.07);
+    border-radius:18px;
+    box-shadow:0 10px 30px rgba(20,24,28,.09);
+  }
+  .pb-head{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:10px; gap:14px;
+  }
+  .pb-label{
+    font-size:11.5px; font-weight:800; color:var(--ink);
+    letter-spacing:.02em; display:flex; align-items:center; gap:6px;
+  }
+  .pb-label .dot{
+    width:7px; height:7px; border-radius:50%; background:var(--accent);
+    box-shadow:0 0 0 3px rgba(255,90,31,.20); animation:pbpulse 1.8s ease-out infinite;
+  }
+  @keyframes pbpulse{
+    0%,100%{box-shadow:0 0 0 3px rgba(255,90,31,.20);}
+    50%{box-shadow:0 0 0 6px rgba(255,90,31,.10);}
+  }
+  .pb-hint{
+    font-size:11px; color:var(--ink-faint); font-weight:600; white-space:nowrap;
+  }
+  .pb-hint kbd{
+    font-family:inherit; font-size:10.5px; font-weight:700;
+    background:#f1f2f4; border:1px solid var(--line-strong);
+    padding:1px 5px; border-radius:4px; color:var(--ink-soft);
+    margin:0 1px;
+  }
+  .pb-list{
+    display:flex; flex-wrap:nowrap; gap:4px; align-items:center;
+    overflow-x:auto; -webkit-overflow-scrolling:touch;
+  }
+  .pb-list::-webkit-scrollbar{height:0;}
+  .pb-btn{
+    background:#fff; border:1px solid var(--line-strong);
+    border-radius:9px; padding:5px 8px;
+    font-size:11px; font-weight:700;
+    color:var(--ink-soft); cursor:pointer;
+    font-family:inherit;
+    display:inline-flex; align-items:center; gap:4px;
+    transition:all .15s; white-space:nowrap; flex:0 0 auto;
+  }
+  .pb-btn:hover{ background:#f4f5f7; color:var(--ink); border-color:#cfd2d8; }
+  .pb-btn.on{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .pb-btn.pb-bm.on{ background:var(--accent); border-color:var(--accent); }
+  .pb-btn.pb-owner.on{ background:var(--ink); border-color:var(--ink); }
+  .pb-btn.pb-splash{
+    background:#fff; color:var(--ink); border-color:var(--line-strong);
+  }
+  .pb-btn.pb-splash.on{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .pb-btn.pb-splash .mi{color:currentColor;}
+  .pb-num{
+    font-size:9px; background:#f1f2f4; color:var(--ink-faint);
+    padding:1px 4px; border-radius:3px; font-weight:800;
+    min-width:12px; text-align:center; line-height:1.4;
+  }
+  .pb-btn.on .pb-num{
+    background:rgba(255,255,255,.2); color:rgba(255,255,255,.9);
+  }
+  .pb-sep{
+    width:1px; height:18px; background:var(--line-strong); margin:0 2px; flex:0 0 auto;
+  }
+  .stage{width:100%; max-width:340px;}
+  .phone{
+    position:relative;
+    width:100%;
+    aspect-ratio:9/19.3;
+    background:var(--card);
+    border-radius:44px;
+    box-shadow:
+      0 0 0 11px #1b1d22,
+      0 0 0 13px #2c2f36,
+      0 40px 80px rgba(16,18,22,.34);
+    overflow:hidden;
+    display:flex; flex-direction:column;
+  }
+  .notch{
+    position:absolute; top:11px; left:50%; transform:translateX(-50%);
+    width:118px; height:30px; background:#1b1d22; border-radius:0 0 18px 18px; z-index:50;
+  }
+  .statusbar{
+    flex:0 0 auto; height:50px; display:flex; align-items:flex-end; justify-content:space-between;
+    padding:0 26px 6px; font-size:14px; font-weight:600; color:var(--ink);
+  }
+  .statusbar .dots{display:flex; gap:5px; align-items:center;}
+  .statusbar .bar{width:17px; height:11px; border:1.6px solid var(--ink); border-radius:3px; position:relative;}
+  .statusbar .bar::after{content:""; position:absolute; inset:2px; right:5px; background:var(--ink); border-radius:1px;}
+
+  /* screens */
+  .viewport{position:relative; flex:1 1 auto; overflow:hidden;}
+  .screen{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    background:var(--card);
+    transform:translateX(100%); opacity:0; pointer-events:none;
+    transition:transform .42s cubic-bezier(.32,.72,0,1), opacity .3s ease;
+  }
+  .screen.active{transform:translateX(0); opacity:1; pointer-events:auto;}
+  .screen.behind{transform:translateX(-22%); opacity:.4;}
+  .scroll{flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+  .scroll::-webkit-scrollbar{width:0;}
+
+  .pad{padding:6px 22px 18px;}
+
+  /* top nav */
+  .nav{display:flex; align-items:center; gap:10px; padding:6px 18px 4px; min-height:46px;}
+  .back{
+    width:42px; height:42px; border-radius:50%; border:none; background:transparent;
+    display:grid; place-items:center; cursor:pointer; color:var(--ink);
+  }
+  .back:active{background:#f1f2f4;}
+  .nav-title{font-size:16.5px; font-weight:700; flex:1; text-align:center; margin-right:42px;}
+
+  /* ===== SPLASH (첫 화면 - 로고 + 캐치프레이즈, 1초 자동전환) ===== */
+  /* 스플래시 활성 시 폰 전체 검은 배경으로 풀-블리드 */
+  body.splash-active .statusbar{ display:none; }
+  body.splash-active .notch{ display:none; }
+  body.splash-active .phone{ background:var(--ink); }
+  body.splash-active #s-splash{ background:var(--ink); }
+  body.splash-active #s-splash.behind{ background:var(--ink); }
+  .splash{
+    flex:1; display:flex; flex-direction:column;
+    padding:28px;
+    background:var(--ink);
+    color:#fff;
+    position:relative;
+  }
+  .splash-inner{
+    flex:1; display:flex; flex-direction:column;
+    justify-content:center; align-items:center;
+    text-align:center;
+    /* 시각적으로 살짝 위로 (전체 20px 정도 위쪽으로) */
+    transform:translateY(-20px);
+  }
+  .splash-logo{
+    width:200px; height:auto;
+    color:#fff;
+    margin-bottom:26px;
+    animation:splashFadeIn .7s ease-out both;
+  }
+  @keyframes splashFadeIn{
+    from{opacity:0; transform:translateY(8px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+  .splash-tagline{
+    font-size:16px; font-weight:400;
+    letter-spacing:-.01em; line-height:1.5;
+    color:#fff; opacity:.7;
+    animation:splashFadeIn .7s ease-out .15s both;
+  }
+
+  /* ===== ONBOARDING ===== */
+  .onb{
+    flex:1; display:flex; flex-direction:column; padding:8px 28px 28px;
+    background:linear-gradient(180deg,#fff 0%, #f7f8fa 100%);
+  }
+  .onb-skip{align-self:flex-end; font-size:13px; color:var(--ink-faint); font-weight:600; background:transparent; border:none; cursor:pointer; padding:6px 4px;}
+  .onb-slides{flex:1; position:relative; margin-top:4px;}
+  .onb-slide{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; opacity:0; transition:opacity .35s; pointer-events:none;}
+  .onb-slide.on{opacity:1; pointer-events:auto;}
+  .onb-illu{
+    width:200px; height:200px; border-radius:50%; margin-bottom:30px;
+    display:grid; place-items:center;
+    color:var(--ink);
+  }
+  .onb-illu.a{background:#f4f5f7;}
+  .onb-illu.b{background:#f4f5f7;}
+  .onb-illu.c{background:var(--accent-soft); color:var(--accent-deep);}
+  .onb-title{font-size:24px; font-weight:800; line-height:1.32; text-align:center; margin-bottom:14px;}
+  .onb-desc{font-size:14.5px; color:var(--ink-soft); text-align:center; line-height:1.6; max-width:280px;}
+  .onb-desc b{color:var(--ink); font-weight:700;}
+  .onb-dots{display:flex; justify-content:center; gap:7px; margin:22px 0 16px;}
+  .onb-dot{width:7px; height:7px; border-radius:50%; background:var(--line-strong); transition:.25s;}
+  .onb-dot.on{width:22px; background:var(--ink); border-radius:4px;}
+  .onb-cta{
+    width:100%; border:none; background:var(--ink); color:#fff; border-radius:16px;
+    padding:16px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit;
+  }
+  .onb-cta:active{transform:scale(.98); background:#000;}
+
+  /* ===== CATEGORY (Pinterest-style taste selection) ===== */
+  .cat-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:6px 18px 0; min-height:46px;
+  }
+  .cat-head-l{
+    display:flex; align-items:center; gap:8px;
+  }
+  .cat-back{
+    width:34px; height:34px; border-radius:50%; border:none; background:transparent;
+    display:grid; place-items:center; cursor:pointer; color:var(--ink);
+    padding:0;
+  }
+  .cat-back:active{background:#f1f2f4;}
+  .cat-step{
+    font-size:11px; font-weight:800; color:var(--ink-faint);
+    letter-spacing:.08em;
+  }
+  .cat-skip{
+    background:transparent; border:none; font-family:inherit;
+    font-size:13px; font-weight:600; color:var(--ink-faint); cursor:pointer;
+    padding:6px 4px;
+  }
+  .cat-pad{padding:8px 22px 18px;}
+  .cat-title{
+    font-size:23px; font-weight:800; line-height:1.32; margin:6px 0 8px;
+  }
+  .cat-sub{
+    font-size:13.5px; color:var(--ink-soft); line-height:1.55; margin-bottom:18px;
+  }
+  .cat-pill{
+    display:inline-block; font-size:11.5px; font-weight:800;
+    background:var(--ink); color:#fff;
+    padding:4px 9px; border-radius:7px; margin-top:8px;
+  }
+  .cat-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:10px;
+  }
+  .cat-card{
+    position:relative; aspect-ratio:1/1.05;
+    border-radius:14px; overflow:hidden;
+    border:none; padding:0; cursor:pointer;
+    font-family:inherit; transition:.18s;
+    background:#dfe3e8;
+  }
+  .cat-card:active{transform:scale(.97);}
+  .cat-img{
+    position:absolute; inset:0;
+    background-size:cover; background-position:center;
+    transition:.25s;
+  }
+  .cat-card::before{
+    content:""; position:absolute; inset:0; z-index:1;
+    background:linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(0,0,0,.55) 100%);
+  }
+  .cat-label{
+    position:absolute; left:12px; right:36px; bottom:10px; z-index:2;
+    color:#fff; font-weight:800; font-size:14.5px; text-align:left;
+    text-shadow:0 1px 4px rgba(0,0,0,.35); line-height:1.25;
+  }
+  .cat-emoji{
+    position:absolute; top:10px; left:10px; z-index:2;
+    width:30px; height:30px; border-radius:50%;
+    background:rgba(255,255,255,.95);
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+    display:grid; place-items:center;
+    color:var(--ink);
+    box-shadow:0 2px 6px rgba(0,0,0,.18);
+  }
+  .cat-check{
+    position:absolute; top:9px; right:9px; z-index:2;
+    width:26px; height:26px; border-radius:50%;
+    background:rgba(255,255,255,.18); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    border:1.5px solid rgba(255,255,255,.75);
+    color:transparent; font-size:13px; font-weight:800;
+    display:grid; place-items:center; transition:.2s;
+  }
+  .cat-card.on .cat-check{
+    background:var(--ink); color:#fff; border-color:var(--ink);
+    box-shadow:0 4px 12px rgba(10,10,10,.35);
+  }
+  .cat-card.on::after{
+    content:""; position:absolute; inset:0; z-index:3; pointer-events:none;
+    box-shadow:inset 0 0 0 3px var(--ink);
+    border-radius:14px;
+  }
+  .cat-card.on .cat-img{transform:scale(1.05);}
+
+  /* 카테고리 페이지 - 선호 거리/환경 섹션 */
+  .pref-section{margin-top:28px;}
+  .pref-title{font-size:16px; font-weight:800; margin-bottom:3px; letter-spacing:-.01em;}
+  .pref-sub{font-size:12px; color:var(--ink-faint); font-weight:600; margin-bottom:12px;}
+  .pref-row{
+    display:flex; flex-wrap:wrap; gap:7px;
+  }
+  .pref-chip{
+    display:inline-flex; align-items:center; gap:5px;
+    font-family:inherit; font-size:13px; font-weight:600;
+    background:#fff; color:var(--ink-soft);
+    border:1.5px solid var(--line-strong);
+    padding:9px 13px; border-radius:999px; cursor:pointer;
+    transition:.16s; line-height:1;
+  }
+  .pref-chip:active{transform:scale(.96);}
+  .pref-chip.on{
+    background:var(--ink); color:#fff; border-color:var(--ink);
+  }
+  .pref-chip .mi{color:currentColor;}
+
+  /* home */
+  .greeting{font-size:25px; font-weight:800; margin:4px 0 4px; line-height:1.25;}
+  .subloc{font-size:13.5px; color:var(--ink-soft); margin-bottom:16px; display:flex; align-items:center; gap:5px;}
+  .subloc .pin{color:var(--ink-faint);}
+
+  /* 취향 기반 추천 (홈 상단) */
+  .reco-section{
+    margin-bottom:20px;
+  }
+  .reco-head{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom:10px;
+  }
+  .reco-l{flex:1; min-width:0;}
+  .reco-tag{
+    display:inline-flex; align-items:center; gap:4px;
+    font-size:10.5px; font-weight:800; letter-spacing:.02em;
+    color:var(--accent); background:var(--accent-soft);
+    padding:4px 8px 4px 7px; border-radius:6px;
+    margin-bottom:7px;
+  }
+  .reco-title{font-size:17px; font-weight:800; line-height:1.2;}
+  .reco-sub{font-size:11.5px; color:var(--ink-faint); font-weight:600; margin-top:3px;}
+  .reco-card{
+    position:relative; border-radius:18px; overflow:hidden;
+    background:var(--ink); color:#fff;
+    cursor:pointer; transition:.18s;
+    display:flex; flex-direction:column;
+  }
+  .reco-card:active{transform:scale(.99);}
+  .reco-thumb{
+    height:140px; position:relative;
+    background-size:cover; background-position:center;
+  }
+  .reco-thumb.t1{
+    background-image:
+      linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,.4) 100%),
+      url('https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=700&h=400&fit=crop&q=80');
+  }
+  .reco-info{padding:14px 16px 16px;}
+  .reco-name{font-size:17px; font-weight:800; margin-bottom:3px;}
+  .reco-meta{font-size:12px; color:#b9bcc4; margin-bottom:8px;}
+  .reco-price{font-size:13px; font-weight:700;}
+  .reco-price .incl{font-size:11px; color:var(--accent); font-weight:700; margin-left:2px; white-space:nowrap;}
+  .search{
+    display:flex; align-items:center; gap:10px;
+    background:#f4f5f7; border:1px solid var(--line); border-radius:14px;
+    padding:13px 15px; color:var(--ink-faint); font-size:14.5px; margin-bottom:14px;
+  }
+  .search svg{flex:0 0 auto;}
+  .chips{display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:16px;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:0 0 auto; padding:9px 15px; border-radius:999px; font-size:13.5px; font-weight:600;
+    border:1px solid var(--line-strong); background:#fff; color:var(--ink-soft); cursor:pointer; white-space:nowrap;
+    transition:.18s;
+  }
+  .chip.on{background:var(--ink); color:#fff; border-color:var(--ink);}
+  .seg{
+    display:flex; background:#f1f2f4; border-radius:13px; padding:4px; margin-bottom:18px;
+  }
+  .seg button{
+    flex:1; border:none; background:transparent; padding:9px; border-radius:10px; font-size:14px;
+    font-weight:600; color:var(--ink-soft); cursor:pointer; transition:.18s; font-family:inherit;
+  }
+  .seg button.on{background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08);}
+
+  /* ===== MAP VIEW ===== */
+  .map-wrap{
+    position:relative; height:540px; border-radius:18px; overflow:hidden;
+    border:1px solid var(--line); margin-bottom:16px; background:#e9ebef;
+  }
+  #leaflet-map{position:absolute; inset:0; z-index:0;}
+  .leaflet-container{font-family:"Pretendard Variable","Pretendard",system-ui,sans-serif !important;}
+  .leaflet-control-attribution{font-size:9px !important; background:rgba(255,255,255,.7) !important;}
+  .leaflet-control-zoom{
+    border:none !important; border-radius:10px !important; overflow:hidden;
+    box-shadow:0 2px 8px rgba(0,0,0,.12) !important;
+  }
+  .leaflet-control-zoom a{
+    background:#fff !important; color:var(--ink-soft) !important;
+    font-weight:700 !important; border:none !important;
+    width:34px !important; height:34px !important; line-height:34px !important;
+  }
+  .leaflet-control-zoom a:hover{background:#f4f5f7 !important; color:var(--ink) !important;}
+
+  .cafe-marker{
+    background:transparent !important; border:none !important;
+    display:flex !important; justify-content:center; align-items:flex-end;
+  }
+  .pin-body{
+    background:var(--ink); color:#fff;
+    font-size:11.5px; font-weight:800;
+    padding:7px 11px 7px 9px; border-radius:999px;
+    position:relative; white-space:nowrap;
+    box-shadow:0 4px 14px rgba(0,0,0,.28);
+    display:flex; align-items:center; gap:6px;
+    transition:.18s;
+  }
+  .pin-body::after{
+    content:""; position:absolute; bottom:-4px; left:50%;
+    transform:translateX(-50%) rotate(45deg);
+    width:9px; height:9px; background:inherit;
+  }
+  .pin-body .dot{
+    width:16px; height:16px; border-radius:50%; background:#fff;
+    display:grid; place-items:center;
+    color:var(--ink);
+  }
+  .cafe-marker.sel .pin-body .dot{color:var(--accent);}
+  .cafe-marker.sel .pin-body{background:var(--accent); transform:scale(1.08);}
+  .cafe-marker:active .pin-body{transform:scale(.95);}
+  .map-card{
+    position:absolute; left:12px; right:12px; bottom:12px;
+    background:#fff; border-radius:18px; padding:14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.18);
+    transform:translateY(140%); opacity:0;
+    transition:transform .38s cubic-bezier(.2,.9,.25,1.05), opacity .25s;
+    pointer-events:none; z-index:1000;
+  }
+  .map-card.on{transform:translateY(0); opacity:1; pointer-events:auto;}
+  .map-card .close{
+    position:absolute; top:10px; right:10px; width:26px; height:26px;
+    border-radius:50%; background:#f4f5f7; border:none; cursor:pointer;
+    font-size:13px; color:var(--ink-soft); display:grid; place-items:center;
+  }
+  .mc-top{display:flex; gap:12px; align-items:flex-start; margin-bottom:11px;}
+  .mc-thumb{
+    width:58px; height:58px; flex:0 0 auto; border-radius:13px;
+    display:grid; place-items:center;
+    background:#f1f2f4; color:var(--ink);
+  }
+  .mc-thumb.t1, .mc-thumb.t2, .mc-thumb.t3{background:#f1f2f4;}
+  .mc-info{flex:1; min-width:0;}
+  .mc-name{font-size:15px; font-weight:800; margin-bottom:2px; padding-right:28px;}
+  .mc-meta{font-size:11.5px; color:var(--ink-soft); margin-bottom:6px;}
+  .mc-tags{display:flex; gap:4px; flex-wrap:wrap;}
+  .mc-tags .tag{font-size:10.5px; padding:3px 7px;}
+  .mc-row{
+    display:flex; justify-content:space-between; align-items:center;
+    border-top:1px solid var(--line); padding-top:11px; gap:10px;
+  }
+  .mc-row .lt{font-size:11.5px; color:var(--ink-soft);}
+  .mc-row .lt b{display:block; font-size:14.5px; color:var(--ink); font-weight:800;}
+  .mc-row .lt b small{font-size:10.5px; color:var(--accent-deep); font-weight:700; margin-left:3px;}
+  .mc-btn{
+    border:none; background:var(--ink); color:#fff;
+    padding:11px 18px; border-radius:11px; font-size:13px; font-weight:800;
+    font-family:inherit; cursor:pointer; flex:0 0 auto;
+  }
+  .mc-btn:active{transform:scale(.96);}
+
+  .pass-banner{
+    display:flex; align-items:center; gap:12px; padding:14px 16px;
+    background:linear-gradient(135deg,#1b1d22, #2c2f36);
+    color:#fff; border-radius:16px; margin-bottom:18px; cursor:pointer;
+  }
+  .pass-banner .ico{
+    width:38px; height:38px; border-radius:11px; background:rgba(255,255,255,.13);
+    display:grid; place-items:center; font-size:18px;
+  }
+  .pass-banner .tt{flex:1;}
+  .pass-banner .tt b{display:block; font-size:13.5px; font-weight:800;}
+  .pass-banner .tt span{font-size:11.5px; color:#c2c5cc;}
+  .pass-banner .arr{font-size:18px; color:#c2c5cc;}
+
+  .cafe-card{
+    display:flex; gap:14px; padding:13px; border:1px solid var(--line); border-radius:var(--radius);
+    margin-bottom:13px; cursor:pointer; background:#fff; transition:.2s; align-items:flex-start;
+  }
+  .cafe-card:active{transform:scale(.985); background:#fafbfc;}
+  .thumb{
+    flex:0 0 92px; height:92px; border-radius:13px; position:relative; overflow:hidden;
+    background:linear-gradient(135deg,#dfe3e8,#eef1f4);
+    background-size:cover; background-position:center;
+  }
+  .thumb span{display:none;}
+  .thumb.t1{
+    background:
+      url('https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=400&fit=crop&q=75') center/cover no-repeat,
+      linear-gradient(135deg,#cfe3d4,#e9f3ec);
+  }
+  .thumb.t2{
+    background:
+      url('https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=400&h=400&fit=crop&q=75') center/cover no-repeat,
+      linear-gradient(135deg,#d3e0ef,#eaf1f8);
+  }
+  .thumb.t3{
+    background:
+      url('https://images.unsplash.com/photo-1559925393-8be0ec4767c8?w=400&h=400&fit=crop&q=75') center/cover no-repeat,
+      linear-gradient(135deg,#e6dcef,#f2ecf8);
+  }
+  .cafe-meta{flex:1; min-width:0;}
+  .cafe-name{font-size:16.5px; font-weight:700; margin-bottom:3px;}
+  .cafe-sub{font-size:12.5px; color:var(--ink-soft); margin-bottom:9px;}
+  .tags{display:flex; gap:5px; flex-wrap:nowrap; margin-bottom:9px; overflow-x:auto; -ms-overflow-style:none; scrollbar-width:none;}
+  .tags::-webkit-scrollbar{display:none;}
+  .tag{font-size:11px; font-weight:700; padding:4px 8px; border-radius:7px; white-space:nowrap;}
+  .tag.g, .tag.b, .tag.p, .tag.o{background:var(--chip-bg); color:var(--chip-tx);}
+  .price-row{font-size:13.5px; font-weight:700;}
+  .price-row .seats{color:var(--ink-soft); font-weight:600;}
+  .price-row .incl{font-size:11px; color:var(--accent-deep); font-weight:700; margin-left:4px; white-space:nowrap;}
+
+  /* detail */
+  .hero{
+    height:218px; border-radius:0;
+    background:
+      linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,.15) 100%),
+      url('https://images.unsplash.com/photo-1453614512568-c4024d13c247?w=900&h=600&fit=crop&q=80') center/cover no-repeat,
+      linear-gradient(135deg,#cdd8e4,#e4ebf2);
+    display:grid; place-items:center; color:transparent; font-size:13px; font-weight:600;
+    position:relative;
+  }
+  .detail-title{font-size:24px; font-weight:800; margin:18px 0 4px;}
+  .detail-sub{font-size:13.5px; color:var(--ink-soft); margin-bottom:20px;}
+
+  /* KPI 3종 그리드 — 핵심 업무 인프라 */
+  .kpi-grid{
+    display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;
+    margin-bottom:14px;
+  }
+  .kpi{
+    background:#f4f5f7; border-radius:14px;
+    padding:14px 10px 12px;
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    color:var(--ink);
+  }
+  .kpi-v{
+    font-size:22px; font-weight:800; line-height:1;
+    letter-spacing:-.02em;
+    display:flex; align-items:baseline; gap:2px;
+  }
+  .kpi-u{font-size:11px; font-weight:700; color:var(--ink-soft); margin-left:1px;}
+  .kpi-l{font-size:11px; color:var(--ink-soft); font-weight:600;}
+
+  /* 검증 배지 (한 줄) */
+  .verified-row{
+    display:flex; align-items:center; gap:6px;
+    font-size:11.5px; color:var(--ink-faint); font-weight:600;
+    margin-bottom:18px; padding:0 2px;
+  }
+  .verified-row .mi{color:var(--accent);}
+
+  /* 메타 칩 그룹 — 부가 편의 정보 */
+  .meta-chips{
+    display:flex; flex-wrap:wrap; gap:6px; margin-bottom:18px;
+  }
+  .meta-chip{
+    display:inline-flex; align-items:center; gap:5px;
+    font-size:12px; font-weight:600;
+    color:var(--ink); background:#fff;
+    border:1px solid var(--line-strong);
+    padding:7px 10px 7px 9px; border-radius:999px;
+    line-height:1;
+  }
+  .meta-chip .mi{color:var(--ink-soft);}
+
+  /* 규칙 행 — Key/Value 미니멀 */
+  .rule-row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:13px 0; border-top:1px solid var(--line);
+    font-size:13.5px;
+  }
+  .rule-row:first-of-type{border-top:1px solid var(--line);}
+  .rule-row + .occ-title{margin-top:22px;}
+  .rule-row + .rule-row{border-top:1px solid var(--line);}
+  .rule-l{display:flex; align-items:center; gap:7px; color:var(--ink-soft); font-weight:600;}
+  .rule-l .mi{color:var(--ink-faint);}
+  .rule-v{font-weight:700; color:var(--ink);}
+
+  .infobox{
+    border:1px solid var(--line-strong); border-radius:16px; padding:16px 17px; margin-bottom:22px;
+  }
+  .infobox h4{margin:0 0 2px; font-size:14.5px; font-weight:800; display:flex; align-items:center; gap:6px;}
+  .infobox h4 .ck{color:var(--accent);}
+  .infobox .src{font-size:11.5px; color:var(--ink-faint); margin-bottom:14px;}
+  .irow{display:flex; justify-content:space-between; font-size:13.5px; padding:7px 0; border-top:1px solid var(--line);}
+  .irow:first-of-type{border-top:none;}
+  .irow .k{color:var(--ink-soft);}
+  .irow .v{font-weight:700;}
+  .occ-title{font-size:15px; font-weight:800; margin:6px 0 14px;}
+  .occ{display:flex; align-items:flex-end; justify-content:space-between; gap:8px; height:78px; margin-bottom:6px;}
+  .occ .col{flex:1; display:flex; flex-direction:column; align-items:center; gap:7px; height:100%; justify-content:flex-end;}
+  .occ .bar{width:100%; border-radius:7px; transition:.4s;}
+  .occ .lab{font-size:11px; color:var(--ink-faint); font-weight:600;}
+
+  /* seat */
+  .dchip-row{display:flex; gap:10px; margin-bottom:18px;}
+  .dchip{
+    flex:1; background:#f4f5f7; border-radius:14px; padding:12px 14px;
+  }
+  .dchip .lab{font-size:11.5px; color:var(--ink-soft); margin-bottom:3px;}
+  .dchip .val{font-size:15px; font-weight:800;}
+  .incl-card{
+    background:var(--accent-soft); border-radius:14px; padding:12px 15px; margin-bottom:18px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .incl-card .ic{
+    width:34px; height:34px; border-radius:50%; background:#fff;
+    display:grid; place-items:center;
+    color:var(--accent-deep);
+  }
+  .incl-card .tx{flex:1;}
+  .incl-card .tx b{display:block; font-size:13px; font-weight:800; color:var(--accent-deep);}
+  .incl-card .tx span{font-size:11.5px; color:var(--accent-deep); opacity:.78;}
+  .legend{display:flex; gap:16px; margin-bottom:14px; font-size:11.5px; color:var(--ink-soft); flex-wrap:wrap;}
+  .legend span{display:flex; align-items:center; gap:6px; font-weight:600;}
+  .sw{width:13px; height:13px; border-radius:4px;}
+  .sw.sel{background:var(--ink);}
+  .sw.av{border:1.6px solid var(--line-strong); background:#fff;}
+  .sw.bk{background:var(--booked);}
+  .floor{border:1px solid var(--line); border-radius:18px; padding:18px 16px 20px; position:relative;}
+  .entry{text-align:center; font-size:11px; color:var(--ink-faint); font-weight:700; letter-spacing:.04em; margin-bottom:16px;}
+  .window-label{position:absolute; left:6px; top:54%; transform:rotate(-90deg); transform-origin:left; font-size:10px; color:var(--ink-faint); font-weight:700;}
+  .row-w{display:flex; gap:9px; justify-content:center; margin-bottom:20px; padding-left:8px;}
+  .seat{
+    border:1.6px solid var(--line-strong); background:#fff; border-radius:12px; font-weight:700;
+    cursor:pointer; transition:.16s; color:var(--ink); display:grid; place-items:center; line-height:1.1;
+    text-align:center; font-size:13.5px; font-family:inherit;
+  }
+  .seat.w{width:52px; height:46px;}
+  .seat.t{padding:16px 0; font-size:13px;}
+  .seat.booth{padding:18px 0; font-size:13.5px;}
+  .seat.sel{background:var(--ink); color:#fff; border-color:var(--ink);}
+  .seat.booked{background:var(--booked); color:var(--ink-faint); border-color:var(--booked); cursor:not-allowed;}
+  .seat:not(.booked):active{transform:scale(.94);}
+  .grid-t{display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-left:8px; margin-bottom:10px;}
+  .booth{padding-left:8px;}
+
+  /* confirm */
+  .confirm{padding:30px 24px; text-align:center; display:flex; flex-direction:column; align-items:center;}
+  .check-badge{
+    width:74px; height:74px; border-radius:50%; background:var(--ink); color:#fff;
+    display:grid; place-items:center; margin:8px 0 18px;
+    animation:pop .5s cubic-bezier(.2,1.3,.4,1) both;
+  }
+  @keyframes pop{from{transform:scale(.3); opacity:0;} to{transform:scale(1); opacity:1;}}
+  .confirm h2{font-size:22px; font-weight:800; margin:0 0 6px;}
+  .confirm .desc{font-size:13.5px; color:var(--ink-soft); margin-bottom:22px;}
+  .qr{width:148px; height:148px; border:2px solid var(--ink); border-radius:16px; padding:10px; margin-bottom:24px;}
+  .summary{width:100%; border:1px solid var(--line); border-radius:16px; padding:16px 17px; text-align:left; margin-bottom:14px;}
+  .srow{display:flex; justify-content:space-between; font-size:13.5px; padding:6px 0;}
+  .srow .k{color:var(--ink-soft);}
+  .srow .v{font-weight:700;}
+  .notice{width:100%; background:var(--accent-soft); border:1px solid #ffd5be; border-radius:14px; padding:13px 15px; text-align:left; margin-bottom:20px;}
+  .notice .t{font-size:12.5px; font-weight:800; color:var(--accent-deep); margin-bottom:3px;}
+  .notice .d{font-size:12px; color:var(--accent-deep); opacity:.8;}
+  .twin-btn{display:flex; gap:10px; width:100%; margin-bottom:12px;}
+  .ghost{
+    flex:1; border:1.6px solid var(--line-strong); background:#fff; border-radius:14px; padding:14px;
+    font-size:14px; font-weight:700; cursor:pointer; color:var(--ink); font-family:inherit;
+  }
+  .ghost:active{background:#f6f7f8;}
+
+  /* sticky footer / bottom bar */
+  .footer{flex:0 0 auto; border-top:1px solid var(--line); background:#fff; padding:12px 22px calc(12px + env(safe-area-inset-bottom));}
+  .footer-info{display:flex; flex-direction:column; gap:1px; margin-bottom:0;}
+  .footer-row{display:flex; align-items:center; justify-content:space-between; gap:14px;}
+  .f-price-lab{font-size:11.5px; color:var(--ink-soft);}
+  .f-price{font-size:15px; font-weight:800;}
+  .btn{
+    border:none; background:var(--ink); color:#fff; border-radius:14px; padding:15px 26px;
+    font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; transition:.15s;
+  }
+  .btn:active{transform:scale(.97); background:#000;}
+  .btn.full{width:100%;}
+  .btn:disabled{background:#c9ccd1; cursor:default; transform:none;}
+
+  .selbar{
+    background:var(--ink); color:#fff; border-radius:15px; padding:15px 18px; margin:0 22px 12px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .selbar .l{font-size:11.5px; color:#b9bcc4; margin-bottom:2px;}
+  .selbar .seat-name{font-size:15px; font-weight:800;}
+  .selbar .amt{font-size:16px; font-weight:800;}
+
+  /* tabbar */
+  .tabbar{
+    flex:0 0 auto; display:flex; border-top:1px solid var(--line); background:#fff;
+    padding:10px 0 calc(14px + env(safe-area-inset-bottom));
+  }
+  .tab{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11px; color:var(--ink-faint); font-weight:600; cursor:pointer;}
+  .tab.on{color:var(--ink);}
+  .tab .mi{color:currentColor;}
+
+  /* ===== MY PAGE ===== */
+  .my-head{padding:14px 22px 12px;}
+  .my-greet{font-size:22px; font-weight:800; margin-bottom:3px;}
+  .my-sub{font-size:13px; color:var(--ink-soft);}
+
+  /* 마이페이지 프로필 헤더 */
+  .profile-row{
+    display:flex; align-items:center; gap:14px;
+  }
+  .profile-avatar{
+    width:54px; height:54px; border-radius:50%;
+    background:#f1f2f4; color:var(--ink);
+    display:grid; place-items:center; flex:0 0 auto;
+  }
+  .profile-info{flex:1; min-width:0;}
+  .profile-info .my-greet{margin-bottom:2px;}
+
+  /* 예약내역 필터 */
+  .resv-filter{
+    display:flex; gap:6px; padding:0 22px 14px;
+    overflow-x:auto;
+  }
+  .resv-filter::-webkit-scrollbar{display:none;}
+  .resv-fbtn{
+    flex:0 0 auto;
+    background:#fff; border:1px solid var(--line-strong);
+    border-radius:999px; padding:7px 13px;
+    font-size:12.5px; font-weight:600;
+    color:var(--ink-soft); cursor:pointer;
+    font-family:inherit; transition:.18s;
+  }
+  .resv-fbtn.on{background:var(--ink); color:#fff; border-color:var(--ink);}
+
+  .stat-row{display:flex; gap:10px; padding:0 22px; margin-bottom:22px;}
+  .stat{
+    flex:1; background:#f4f5f7; border-radius:16px;
+    padding:18px 14px 16px;
+    position:relative;
+  }
+  .stat .v{
+    font-size:26px; font-weight:800; margin-bottom:4px;
+    letter-spacing:-.02em; line-height:1.05;
+  }
+  .stat .l{font-size:11.5px; color:var(--ink-soft); font-weight:600;}
+  .stat.accent{
+    background:var(--accent); color:#fff;
+  }
+  .stat.accent .v{color:#fff;}
+  .stat.accent .l{color:#fff; opacity:.85;}
+  .sec-title{font-size:14px; font-weight:800; padding:0 22px; margin:8px 0 10px; display:flex; justify-content:space-between; align-items:center;}
+  .sec-title .more{font-size:12px; color:var(--ink-faint); font-weight:600; cursor:pointer;}
+  .res-card{
+    margin:0 22px 12px; padding:14px; border:1px solid var(--line); border-radius:16px;
+    display:flex; gap:12px; align-items:center; cursor:pointer;
+  }
+  .res-thumb{
+    width:54px; height:54px; border-radius:13px; flex:0 0 auto;
+    display:grid; place-items:center;
+    background:#f1f2f4; color:var(--ink);
+  }
+  .res-thumb.t1, .res-thumb.t2, .res-thumb.t3{background:#f1f2f4;}
+  .res-meta{flex:1; min-width:0;}
+  .res-name{font-size:14.5px; font-weight:700; margin-bottom:3px;}
+  .res-time{font-size:12px; color:var(--ink-soft); margin-bottom:5px;}
+  .res-badge{font-size:10.5px; font-weight:700; padding:3px 7px; border-radius:5px; display:inline-block;}
+  .res-badge.now{background:var(--ink); color:#fff;}
+  .res-badge.up{background:var(--chip-bg); color:var(--ink);}
+  .res-badge.done{background:#f1f2f4; color:var(--ink-faint);}
+  .menu-list{padding:0 22px;}
+  .menu-item{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:14px 4px; border-bottom:1px solid var(--line); cursor:pointer;
+  }
+  .menu-item:last-child{border-bottom:none;}
+  .menu-item .l{font-size:14px; font-weight:600;}
+  .menu-item .arr{font-size:18px; color:var(--ink-faint);}
+  .menu-item .v{font-size:13px; color:var(--ink-soft); font-weight:600;}
+
+  /* ===== PASS PAGE ===== */
+  .pass-head{
+    background:linear-gradient(135deg,#1b1d22, #2c2f36); color:#fff;
+    padding:22px 24px 30px; position:relative;
+  }
+  .pass-head h2{font-size:22px; font-weight:800; margin:8px 0 6px; line-height:1.3;}
+  .pass-head p{font-size:13px; color:#b9bcc4; line-height:1.55;}
+  .pass-back{
+    width:38px; height:38px; border-radius:50%; border:none; background:rgba(255,255,255,.1);
+    display:grid; place-items:center; cursor:pointer; font-size:18px; color:#fff;
+  }
+  .pass-list{padding:18px 22px 22px;}
+  .pass-card{
+    border:1px solid var(--line); border-radius:18px; padding:18px;
+    margin-bottom:13px; cursor:pointer; transition:.18s; position:relative;
+  }
+  .pass-card:active{background:#fafbfc;}
+  .pass-card.featured{border-color:var(--ink); border-width:2px; padding:17px;}
+  .pass-card.featured::before{
+    content:"가장 인기"; position:absolute; top:-9px; left:18px;
+    background:var(--ink); color:#fff; font-size:10.5px; font-weight:800;
+    padding:3px 9px; border-radius:7px;
+  }
+  .pass-name{font-size:16.5px; font-weight:800; margin-bottom:3px;}
+  .pass-desc{font-size:12.5px; color:var(--ink-soft); margin-bottom:12px;}
+  .pass-price{display:flex; align-items:baseline; gap:6px; margin-bottom:10px;}
+  .pass-price .p{font-size:22px; font-weight:800;}
+  .pass-price .per{font-size:12px; color:var(--ink-soft); font-weight:600;}
+  .pass-price .save{font-size:11px; font-weight:800; color:var(--accent-deep); background:var(--accent-soft); padding:3px 7px; border-radius:5px; margin-left:auto;}
+  .pass-feats{font-size:12px; color:var(--ink-soft); line-height:1.7;}
+  .pass-feats .ck{color:var(--accent); font-weight:800; margin-right:6px;}
+
+  /* ===== BOOKING OPTIONS (party + zone) ===== */
+  .rule-notice{
+    display:flex; gap:11px; align-items:center;
+    background:#f4f5f7; border:1px solid var(--line);
+    border-radius:14px;
+    padding:12px 14px; margin-bottom:18px;
+  }
+  .rule-notice .rule-ic{
+    flex:0 0 auto; width:32px; height:32px; border-radius:50%;
+    background:var(--ink); color:#fff;
+    display:grid; place-items:center;
+  }
+  .rule-notice b{display:block; font-size:13px; font-weight:800; color:var(--ink); margin-bottom:2px;}
+  .rule-notice span{font-size:11.5px; color:var(--ink-soft);}
+  .opt-title{
+    font-size:14px; font-weight:800; margin:4px 0 10px;
+    display:flex; justify-content:space-between; align-items:baseline;
+  }
+  .opt-hint{font-size:11px; color:var(--ink-faint); font-weight:600;}
+  .opt-grid{
+    display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:18px;
+  }
+  .opt-btn{
+    border:1.6px solid var(--line-strong); background:#fff; border-radius:13px;
+    padding:13px 8px 11px; cursor:pointer; font-family:inherit;
+    text-align:center; transition:.16s; display:flex; flex-direction:column; gap:3px; align-items:center;
+  }
+  .opt-btn:active{transform:scale(.96);}
+  .opt-btn.on{background:var(--ink); color:#fff; border-color:var(--ink);}
+  .opt-ico{margin-bottom:3px; color:var(--ink); line-height:0;}
+  .opt-btn.on .opt-ico{color:#fff;}
+  .opt-label{font-size:13px; font-weight:800;}
+  .opt-meta{font-size:10.5px; color:var(--ink-faint); font-weight:600;}
+  .opt-btn.on .opt-meta{color:rgba(255,255,255,.65);}
+  .process-info{
+    border:1px solid var(--line); border-radius:14px; padding:14px 15px; margin-top:6px;
+  }
+  .process-info .pi-title{font-size:12px; font-weight:800; color:var(--ink-faint); margin-bottom:10px; letter-spacing:.04em;}
+  .pi-step{
+    display:flex; gap:11px; align-items:center; padding:5px 0;
+  }
+  .pi-num{
+    width:22px; height:22px; border-radius:50%; background:var(--ink); color:#fff;
+    font-size:11px; font-weight:800; display:grid; place-items:center; flex:0 0 auto;
+  }
+  .pi-tx{font-size:12.5px; color:var(--ink); font-weight:600;}
+  .pi-tx small{display:block; font-size:11px; color:var(--ink-faint); font-weight:500; margin-top:1px;}
+
+  /* ===== SMS PREVIEW (confirm screen) ===== */
+  .sms-section{
+    width:100%; margin-bottom:18px;
+    background:#f4f5f7; border-radius:16px; padding:14px 15px;
+  }
+  .sms-title{
+    font-size:12.5px; font-weight:800; color:var(--ink); margin-bottom:11px;
+    display:flex; align-items:center; gap:5px;
+  }
+  .sms-list{display:flex; flex-direction:column; gap:7px;}
+  .sms-bubble{
+    background:#fff; border-radius:11px; padding:10px 12px;
+    border:1px solid var(--line);
+    text-align:left;
+  }
+  .sms-time{
+    font-size:10.5px; color:var(--ink-faint); font-weight:700; margin-bottom:3px;
+    letter-spacing:.02em;
+  }
+  .sms-text{font-size:12px; color:var(--ink); line-height:1.45; font-weight:500;}
+
+  /* ===== MY PAGE QR actions ===== */
+  .res-qr-btn{
+    border:none; background:var(--ink); color:#fff;
+    font-size:11px; font-weight:800; padding:8px 11px; border-radius:9px;
+    cursor:pointer; font-family:inherit; flex:0 0 auto;
+  }
+  .res-qr-btn.out{background:var(--accent);}
+  .res-qr-btn:active{transform:scale(.95);}
+
+  /* ===== OWNER MODE ===== */
+  .owner-bar{
+    background:#0e1014; color:#fff; padding:8px 22px;
+    font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:space-between;
+  }
+  .owner-bar .dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px;}
+  .owner-bar button{
+    background:transparent; border:1px solid rgba(255,255,255,.25); color:#fff;
+    font-size:11px; font-weight:700; padding:4px 9px; border-radius:6px; cursor:pointer; font-family:inherit;
+  }
+  .owner-head{padding:14px 22px 4px;}
+  .owner-shop{font-size:13px; color:var(--ink-soft); margin-bottom:2px;}
+  .owner-greet{font-size:22px; font-weight:800; margin-bottom:14px;}
+  .owner-summary{
+    margin:0 22px 18px; padding:16px 17px; border-radius:16px;
+    background:linear-gradient(135deg,#16181c, #2c2f36); color:#fff;
+  }
+  .owner-summary .lab{font-size:11.5px; color:#b9bcc4; margin-bottom:4px;}
+  .owner-summary .big{font-size:26px; font-weight:800; margin-bottom:14px;}
+  .owner-summary .row{display:flex; justify-content:space-between; gap:14px;}
+  .owner-summary .row .c{flex:1;}
+  .owner-summary .row .v{font-size:15px; font-weight:800; margin-bottom:2px;}
+  .owner-summary .row .l{font-size:10.5px; color:#b9bcc4; font-weight:600;}
+
+  .resv-list{padding:0 22px 18px;}
+  .resv-item{
+    display:flex; gap:12px; padding:12px; border:1px solid var(--line); border-radius:14px;
+    margin-bottom:10px; align-items:center;
+  }
+  .resv-time{
+    width:50px; flex:0 0 auto; text-align:center;
+  }
+  .resv-time .h{font-size:14.5px; font-weight:800;}
+  .resv-time .m{font-size:10.5px; color:var(--ink-faint); font-weight:600;}
+  .resv-info{flex:1; min-width:0;}
+  .resv-info .who{font-size:13.5px; font-weight:700; margin-bottom:2px;}
+  .resv-info .det{font-size:11.5px; color:var(--ink-soft);}
+  .resv-state{font-size:11px; font-weight:700; padding:4px 9px; border-radius:6px;}
+  .resv-state.ok{background:var(--ink); color:#fff;}
+  .resv-state.wait{background:var(--accent-soft); color:var(--accent-deep);}
+  .resv-state.done{background:#f1f2f4; color:var(--ink-faint);}
+
+  .chart-card{
+    margin:0 22px 18px; padding:16px 17px; border:1px solid var(--line); border-radius:16px;
+  }
+  .chart-card h4{margin:0 0 14px; font-size:13.5px; font-weight:800;}
+  .chart-card .legend-mini{font-size:11px; color:var(--ink-faint); font-weight:600;}
+
+  /* ===== OWNER SETTINGS (매장 운영 설정) ===== */
+  .set-section{
+    margin-bottom:26px;
+    padding-bottom:22px;
+    border-bottom:1px solid var(--line);
+  }
+  .set-section:last-of-type{border-bottom:none; padding-bottom:0;}
+  .set-title{
+    font-size:15.5px; font-weight:800; margin-bottom:3px;
+    letter-spacing:-.01em;
+  }
+  .set-sub{
+    font-size:12px; color:var(--ink-faint); font-weight:600;
+    margin-bottom:14px;
+  }
+  .set-hint{
+    font-size:11.5px; color:var(--ink-soft); font-weight:600;
+    margin-top:10px;
+  }
+  .set-hint b{color:var(--accent); font-weight:800;}
+
+  /* 시간 입력 행 */
+  .set-time-row{
+    display:flex; align-items:center; gap:10px;
+  }
+  .set-time-cell{
+    flex:1;
+    background:#f4f5f7; border-radius:14px;
+    padding:11px 14px;
+  }
+  .set-time-lab{font-size:11px; color:var(--ink-soft); font-weight:600; margin-bottom:3px;}
+  .set-time-v{font-size:17px; font-weight:800; letter-spacing:-.01em;}
+  .set-time-sep{font-size:14px; color:var(--ink-faint); font-weight:700;}
+
+  /* 좌석 토글 그리드 */
+  .seat-toggle-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  }
+  .seat-toggle{
+    display:inline-flex; align-items:center; gap:7px;
+    background:#fff; border:1.5px solid var(--line-strong);
+    color:var(--ink-faint);
+    padding:11px 13px; border-radius:12px;
+    font-size:13px; font-weight:700; font-family:inherit;
+    cursor:pointer; transition:.16s; line-height:1;
+  }
+  .seat-toggle:active{transform:scale(.97);}
+  .seat-toggle.on{
+    background:var(--ink); color:#fff; border-color:var(--ink);
+  }
+  .seat-toggle .mi{color:currentColor;}
+
+  /* 토글 스위치 행 */
+  .set-toggle-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 0;
+    border-top:1px solid var(--line);
+    gap:14px;
+  }
+  .set-toggle-row:first-of-type{border-top:none;}
+  .set-toggle-l{flex:1; min-width:0;}
+  .set-toggle-name{font-size:13.5px; font-weight:700; margin-bottom:2px;}
+  .set-toggle-desc{font-size:11.5px; color:var(--ink-soft);}
+
+  /* iOS-style 스위치 */
+  .switch{
+    width:46px; height:28px; border-radius:999px;
+    background:#dcdde1; position:relative; cursor:pointer;
+    flex:0 0 auto; transition:.18s;
+  }
+  .switch .switch-thumb{
+    position:absolute; top:3px; left:3px;
+    width:22px; height:22px; border-radius:50%;
+    background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.18);
+    transition:.18s;
+  }
+  .switch.on{background:var(--accent);}
+  .switch.on .switch-thumb{left:21px;}
+  .switch:active .switch-thumb{transform:scale(.94);}
+
+  .diff{font-size:11px; color:var(--ink-faint); text-align:center; margin-top:14px; line-height:1.5;}
+  .caption{text-align:center; color:#7d828c; font-size:12.5px; margin-top:12px;}
+  .caption b{color:#3a4150;}
+
+  /* ===== CHECKOUT (체크아웃 완료) ===== */
+  .checkout{
+    padding:8px 24px 16px;
+    background:linear-gradient(180deg, #fff 0%, #f7f8fa 100%);
+    display:flex; flex-direction:column; align-items:center;
+  }
+  .checkout-desc{
+    font-size:13.5px; color:var(--ink-soft);
+    margin-bottom:22px; text-align:center;
+  }
+  .checkout-summary{
+    width:100%;
+    background:#fff; border:1px solid var(--line);
+    border-radius:18px; padding:20px 18px 18px;
+    margin-bottom:16px;
+  }
+  .checkout-cafe{
+    text-align:center;
+    padding-bottom:16px;
+    border-bottom:1px solid var(--line);
+    margin-bottom:14px;
+  }
+  .checkout-name{
+    font-size:15.5px; font-weight:800;
+    margin-bottom:4px;
+  }
+  .checkout-time{
+    font-size:12px; color:var(--ink-soft); font-weight:600;
+  }
+  .checkout-stats{
+    display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;
+    text-align:center;
+  }
+  .cstat-v{
+    font-size:17px; font-weight:800; line-height:1.1;
+    margin-bottom:3px; letter-spacing:-.02em;
+  }
+  .cstat-v.accent{color:var(--accent);}
+  .cstat-v small{font-size:11px; font-weight:700; opacity:.7;}
+  .cstat-l{font-size:10.5px; color:var(--ink-soft); font-weight:600;}
+
+  /* 후기 평점 - 이모지 행 */
+  .checkout-rate{
+    width:100%;
+    background:#fff; border:1px solid var(--line);
+    border-radius:16px; padding:14px 16px 16px;
+  }
+  .checkout-rate-title{
+    font-size:13px; font-weight:800;
+    text-align:center; margin-bottom:12px;
+  }
+  .checkout-rate-row{
+    display:flex; justify-content:space-between; gap:4px;
+  }
+  .rate-emoji{
+    flex:1; background:transparent; border:none;
+    padding:8px 0; cursor:pointer; font-family:inherit;
+    color:var(--ink-faint);
+    border-radius:10px;
+    transition:.16s;
+  }
+  .rate-emoji:active{transform:scale(.92);}
+  .rate-emoji.on{
+    color:var(--accent);
+    background:var(--accent-soft);
+  }
+
+  /* ===== ICON SYSTEM (Material Symbols via Iconify) =====
+     사용법: <i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/{name}.svg')"></i>
+     크기/색상은 부모에서 font-size/color로 제어
+  */
+  .mi{
+    display:inline-block;
+    width:1em; height:1em;
+    background-color:currentColor;
+    -webkit-mask:var(--ic) center/contain no-repeat;
+            mask:var(--ic) center/contain no-repeat;
+    flex:0 0 auto;
+    vertical-align:-0.15em;
+  }
+  /* 사이즈 유틸 */
+  .mi.s14{width:14px; height:14px;}
+  .mi.s16{width:16px; height:16px;}
+  .mi.s18{width:18px; height:18px;}
+  .mi.s20{width:20px; height:20px;}
+  .mi.s22{width:22px; height:22px;}
+  .mi.s24{width:24px; height:24px;}
+  .mi.s28{width:28px; height:28px;}
+  .mi.s32{width:32px; height:32px;}
+  .mi.s40{width:40px; height:40px;}
+  .mi.s56{width:56px; height:56px;}
+  .mi.s72{width:72px; height:72px;}
+</style>
+</head>
+<body>
+
+<div class="presenter-bar">
+  <div class="pb-head">
+    <div class="pb-label"><span class="dot"></span>발표 모드 · 화면 바로가기</div>
+    <div class="pb-hint">단축키 <kbd>1</kbd>–<kbd>0</kbd></div>
+  </div>
+  <div class="pb-list">
+    <button class="pb-btn pb-splash on" data-screen="splash" onclick="presenterJump('splash')">
+      <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/play-arrow.svg')"></i>시작
+    </button>
+    <span class="pb-sep"></span>
+    <button class="pb-btn" data-screen="onb" onclick="presenterJump('onb')">
+      <span class="pb-num">1</span>온보딩
+    </button>
+    <button class="pb-btn" data-screen="category" onclick="presenterJump('category')">
+      <span class="pb-num">2</span>취향 선택
+    </button>
+    <button class="pb-btn" data-screen="home-list" onclick="presenterJump('home-list')">
+      <span class="pb-num">3</span>홈·리스트
+    </button>
+    <button class="pb-btn" data-screen="home-map" onclick="presenterJump('home-map')">
+      <span class="pb-num">4</span>홈·지도
+    </button>
+    <button class="pb-btn" data-screen="detail" onclick="presenterJump('detail')">
+      <span class="pb-num">5</span>카페 상세
+    </button>
+    <button class="pb-btn" data-screen="seat" onclick="presenterJump('seat')">
+      <span class="pb-num">6</span>좌석 선택
+    </button>
+    <button class="pb-btn" data-screen="confirm" onclick="presenterJump('confirm')">
+      <span class="pb-num">7</span>예약 완료
+    </button>
+    <button class="pb-btn" data-screen="reservations" onclick="presenterJump('reservations')">
+      <span class="pb-num">8</span>예약내역
+    </button>
+    <button class="pb-btn" data-screen="my" onclick="presenterJump('my')">
+      <span class="pb-num">9</span>마이
+    </button>
+    <span class="pb-sep"></span>
+    <button class="pb-btn pb-owner" data-screen="owner" onclick="presenterJump('owner')">
+      <span class="pb-num">0</span>사장님 모드
+    </button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="statusbar">
+      <span>9:41</span>
+      <span class="dots"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/signal-cellular-4-bar.svg')" aria-hidden="true"></i><span class="bar"></span></span>
+    </div>
+
+    <div class="viewport" id="viewport">
+
+      <!-- ====== SCREEN: SPLASH (로고 + 캐치프레이즈) ====== -->
+      <section class="screen active" id="s-splash">
+        <div class="splash">
+          <div class="splash-inner">
+            <svg class="splash-logo" width="606" height="201" viewBox="0 0 606 201" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="spott">
+              <path d="M80.6445 59.7367C79.4841 45.6985 70.5881 37.3248 56.4705 37.3248C41.7727 37.3248 33.6502 45.9448 33.4568 57.7664C33.2634 70.5732 43.9 76.484 55.8903 79.932L68.4608 83.8726C92.4414 90.7685 110.427 106.284 110.427 136.085C110.427 168.841 90.3141 189.529 56.2771 189.529C22.4335 189.529 0.773568 169.579 0 131.405H28.2352C29.2022 149.384 40.4189 158.497 55.8903 158.497C71.1682 158.497 81.0312 149.384 81.0312 136.085C81.0312 124.017 72.3286 118.352 57.0506 113.427L41.7727 108.747C18.1788 101.359 3.67445 86.3354 3.67445 60.2293C3.67445 27.7198 26.1079 6.29297 56.6639 6.29297C87.6066 6.29297 108.106 28.2123 108.493 59.7367H80.6445Z" fill="currentColor"/>
+              <path d="M129.379 187.066V8.75581H184.303C216.212 8.75581 234.391 33.6306 234.391 68.8492C234.391 104.56 215.825 128.943 183.529 128.943H158.388V187.066H129.379ZM158.388 99.1422H178.888C196.099 99.1422 204.415 86.8279 204.415 68.8492C204.415 51.1168 196.099 39.0488 178.888 39.0488H158.388V99.1422Z" fill="currentColor"/>
+              <path d="M447.381 36.8358V6.29663H562.063V36.8358H519.13V184.606H490.315V36.8358H447.381Z" fill="currentColor"/>
+              <line x1="419.229" y1="97.5681" x2="447.898" y2="97.5681" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="418.731" y1="109.401" x2="447.009" y2="114.119" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="416.286" y1="120.995" x2="443.402" y2="130.304" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="411.972" y1="132.028" x2="437.186" y2="145.673" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="405.898" y1="142.197" x2="428.522" y2="159.806" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="398.236" y1="151.237" x2="417.653" y2="172.33" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="389.193" y1="158.886" x2="404.873" y2="182.887" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="379.009" y1="164.945" x2="390.526" y2="191.199" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="367.968" y1="169.239" x2="375.006" y2="197.031" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="356.373" y1="171.666" x2="358.741" y2="200.237" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="344.535" y1="172.146" x2="342.168" y2="200.718" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="332.782" y1="170.667" x2="325.745" y2="198.459" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="321.429" y1="167.282" x2="309.913" y2="193.536" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="310.788" y1="162.067" x2="295.108" y2="186.068" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="301.154" y1="155.177" x2="281.736" y2="176.27" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="292.784" y1="146.787" x2="270.16" y2="164.396" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="285.908" y1="137.144" x2="260.694" y2="150.789" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="280.712" y1="126.497" x2="253.596" y2="135.806" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="277.338" y1="115.138" x2="249.06" y2="119.857" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="275.883" y1="103.385" x2="247.214" y2="103.385" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="276.381" y1="91.5407" x2="248.102" y2="86.8219" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="278.823" y1="79.9501" x2="251.707" y2="70.6413" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="283.139" y1="68.929" x2="257.925" y2="55.284" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="289.212" y1="58.7483" x2="266.588" y2="41.1393" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="296.874" y1="49.7082" x2="277.457" y2="28.6155" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="305.919" y1="42.0595" x2="290.238" y2="18.0586" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="316.102" y1="36.0121" x2="304.586" y2="9.75758" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="327.143" y1="31.7179" x2="320.105" y2="3.92596" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="338.738" y1="29.291" x2="336.371" y2="0.71967" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="350.576" y1="28.8106" x2="352.944" y2="0.239305" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="362.329" y1="30.2899" x2="369.367" y2="2.49797" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="373.682" y1="33.6754" x2="385.198" y2="7.42092" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="384.323" y1="38.878" x2="400.003" y2="14.877" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="393.956" y1="45.7684" x2="413.373" y2="24.6758" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="402.325" y1="54.1579" x2="424.949" y2="36.5489" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="409.204" y1="63.8131" x2="434.417" y2="50.1681" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="414.397" y1="74.4483" x2="441.513" y2="65.1394" stroke="currentColor" stroke-width="5.817"/>
+              <line x1="417.773" y1="85.803" x2="446.051" y2="81.0842" stroke="currentColor" stroke-width="5.817"/>
+              <rect x="578" y="6.47656" width="28" height="138" fill="currentColor"/>
+              <rect width="28" height="28" transform="matrix(1 0 0 -1 578 184.477)" fill="currentColor"/>
+            </svg>
+            <div class="splash-tagline">오늘, 당신만을 위한 자리</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 0 : ONBOARDING ====== -->
+      <section class="screen" id="s-onb">
+        <div class="onb">
+          <button class="onb-skip" onclick="go('home')">건너뛰기</button>
+          <div class="onb-slides">
+            <div class="onb-slide on" data-idx="0">
+              <div class="onb-illu a"><i class="mi s72" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+              <div class="onb-title">오늘도 어디서 일할지<br>고민하셨나요?</div>
+              <div class="onb-desc">
+                매번 카페에 도착해서야 알게 되는<br>
+                <b>콘센트 부족, 시끄러움, 자리 없음</b>.
+              </div>
+            </div>
+            <div class="onb-slide" data-idx="1">
+              <div class="onb-illu b"><i class="mi s72" style="--ic:url('https://api.iconify.design/material-symbols/power-outline.svg')" aria-hidden="true"></i></div>
+              <div class="onb-title">검증된 정보로<br>실패 없이 예약</div>
+              <div class="onb-desc">
+                <b>Wi-Fi 속도, 콘센트 비율, 평균 소음</b>까지<br>
+                실측한 데이터로 카공 가능 여부를 미리 확인하세요.
+              </div>
+            </div>
+            <div class="onb-slide" data-idx="2">
+              <div class="onb-illu c"><i class="mi s72" style="--ic:url('https://api.iconify.design/material-symbols/confirmation-number-outline.svg')" aria-hidden="true"></i></div>
+              <div class="onb-title">음료 포함 패키지로<br>눈치 없이 3시간</div>
+              <div class="onb-desc">
+                좌석값이 아닌 <b>음료 포함 작업좌석</b>.<br>
+                사장님 룰 안에서 마음 편히 머무세요.
+              </div>
+            </div>
+          </div>
+          <div class="onb-dots">
+            <div class="onb-dot on"></div>
+            <div class="onb-dot"></div>
+            <div class="onb-dot"></div>
+          </div>
+          <button class="onb-cta" id="onb-cta" onclick="onbNext()">다음</button>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 0.5 : CATEGORY (taste selection - 2 steps) ====== -->
+      <section class="screen" id="s-category">
+        <div class="cat-head">
+          <div class="cat-head-l">
+            <button class="cat-back" id="cat-back" onclick="catGoStep(1)" style="display:none">
+              <i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/arrow-back-ios-new.svg')" aria-hidden="true"></i>
+            </button>
+            <span class="cat-step" id="cat-step-indicator">STEP 1 / 2</span>
+          </div>
+          <button class="cat-skip" onclick="finishCategory(true)">건너뛰기</button>
+        </div>
+        <div class="scroll" id="cat-scroll">
+          <!-- STEP 1 : 이미지 선택 -->
+          <div class="cat-pad cat-step-pane" data-step="1">
+            <div class="cat-title">어떤 분위기의 카페에서<br>일하고 싶으세요?</div>
+            <div class="cat-sub">
+              선택한 취향에 맞는 카페를 우선 추천해드려요.
+              <div><span class="cat-pill" id="cat-pill">2개 이상 선택해주세요</span></div>
+            </div>
+
+            <div class="cat-grid">
+              <button class="cat-card" data-cat="nature" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=400&h=400&fit=crop&q=75'); background-color:#cfe3d4;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/forest.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">자연·식물</div>
+              </button>
+              <button class="cat-card" data-cat="modern" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1559925393-8be0ec4767c8?w=400&h=400&fit=crop&q=75'); background-color:#d3e0ef;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/blur-circular.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">모던·미니멀</div>
+              </button>
+              <button class="cat-card" data-cat="vintage" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=400&h=400&fit=crop&q=75'); background-color:#e6d9c4;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/deck.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">빈티지·우드</div>
+              </button>
+              <button class="cat-card" data-cat="industrial" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1453614512568-c4024d13c247?w=400&h=400&fit=crop&q=75'); background-color:#c8c8c8;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/roofing.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">인더스트리얼</div>
+              </button>
+              <button class="cat-card" data-cat="book" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=400&h=400&fit=crop&q=75'); background-color:#e6dcef;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/menu-book.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">북카페</div>
+              </button>
+              <button class="cat-card" data-cat="hanok" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1693914874180-a837b298a259?w=400&h=400&fit=crop&q=75'); background-color:#a87852;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/temple-buddhist.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">한옥·전통</div>
+              </button>
+              <button class="cat-card" data-cat="view" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=400&h=400&fit=crop&q=75'); background-color:#7ea4c4;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/waves.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">뷰 좋은</div>
+              </button>
+              <button class="cat-card" data-cat="aesthetic" onclick="toggleCat(this)">
+                <div class="cat-img" style="background-image:url('https://images.unsplash.com/photo-1525193612562-0ec53b0e5d7c?w=400&h=400&fit=crop&q=75'); background-color:#f2d6e0;"></div>
+                <div class="cat-emoji"><i class="mi" style="--ic:url('https://api.iconify.design/material-symbols/auto-awesome.svg')" aria-hidden="true"></i></div>
+                <div class="cat-check"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/check.svg')" aria-hidden="true"></i></div>
+                <div class="cat-label">감성·인스타</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- STEP 2 : 거리/환경 -->
+          <div class="cat-pad cat-step-pane" data-step="2" style="display:none">
+            <div class="cat-title">언제, 어디서<br>일하고 싶으세요?</div>
+            <div class="cat-sub">선호하는 거리와 환경을 알려주시면 더 정확하게 추천돼요.</div>
+
+            <div class="pref-section">
+              <div class="pref-title">선호 이동 거리</div>
+              <div class="pref-sub">출발지에서 카페까지 걸리는 시간</div>
+              <div class="pref-row">
+                <button class="pref-chip" onclick="togglePref(this,'dist')">걸어서 15분</button>
+                <button class="pref-chip on" onclick="togglePref(this,'dist')">차로 30분</button>
+                <button class="pref-chip" onclick="togglePref(this,'dist')">차로 1시간</button>
+                <button class="pref-chip" onclick="togglePref(this,'dist')">거리 상관없음</button>
+              </div>
+            </div>
+
+            <div class="pref-section">
+              <div class="pref-title">어떤 환경이 필요해요?</div>
+              <div class="pref-sub">중복 선택 가능</div>
+              <div class="pref-row">
+                <button class="pref-chip on" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/power-outline.svg')" aria-hidden="true"></i>
+                  콘센트 다수
+                </button>
+                <button class="pref-chip" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/wifi.svg')" aria-hidden="true"></i>
+                  Wi-Fi 빠름
+                </button>
+                <button class="pref-chip on" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/volume-off.svg')" aria-hidden="true"></i>
+                  조용한 곳
+                </button>
+                <button class="pref-chip" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/call.svg')" aria-hidden="true"></i>
+                  통화 가능
+                </button>
+                <button class="pref-chip" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/groups.svg')" aria-hidden="true"></i>
+                  팀 미팅
+                </button>
+                <button class="pref-chip" onclick="togglePref(this,'env','multi')">
+                  <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/schedule.svg')" aria-hidden="true"></i>
+                  장시간 OK
+                </button>
+              </div>
+            </div>
+
+            <div style="font-size:11.5px; color:var(--ink-faint); text-align:center; margin-top:18px; line-height:1.6;">
+              나중에 마이페이지에서 언제든 변경할 수 있어요
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <button class="btn full" id="cat-cta" disabled onclick="catNextOrFinish()">
+            <span id="cat-cta-label"><span id="cat-count">0</span>개 선택 · 다음</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 1 : HOME ====== -->
+      <section class="screen" id="s-home">
+        <div class="scroll">
+          <div class="pad">
+            <div class="greeting">오늘 어디서<br>일하실래요?</div>
+            <div class="subloc"><span class="pin">◎</span> 출발지 · 강남구</div>
+
+            <!-- 취향 기반 추천 카드 -->
+            <div class="reco-section">
+              <div class="reco-head">
+                <div class="reco-l">
+                  <span class="reco-tag">
+                    <i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/auto-awesome.svg')" aria-hidden="true"></i>
+                    나와 잘 맞는
+                  </span>
+                  <div class="reco-title">취향 기반 추천</div>
+                  <div class="reco-sub">자연·식물 · 북카페 · 30분 이내</div>
+                </div>
+              </div>
+              <div class="reco-card" onclick="go('detail')">
+                <div class="reco-thumb t1"></div>
+                <div class="reco-info">
+                  <div class="reco-name">하남 더테라스</div>
+                  <div class="reco-meta">차로 22분 · Wi-Fi 89Mbps · 52dB</div>
+                  <div class="reco-price">3시간 13,500원 <span class="incl">· 디저트 포함</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="search">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#9aa0ac" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              지역, 카페, 분위기 검색
+            </div>
+
+            <div class="chips">
+              <div class="chip on" onclick="toggleChip(this)">이동 30분</div>
+              <div class="chip on" onclick="toggleChip(this)">콘센트 다수</div>
+              <div class="chip" onclick="toggleChip(this)">조용함</div>
+              <div class="chip" onclick="toggleChip(this)">Wi-Fi 빠름</div>
+              <div class="chip" onclick="toggleChip(this)">장시간 OK</div>
+              <div class="chip" onclick="toggleChip(this)">노트북 친화</div>
+            </div>
+
+            <div class="seg">
+              <button class="on" onclick="segToggle(this,'list')">리스트</button>
+              <button onclick="segToggle(this,'map')">지도</button>
+            </div>
+
+            <div id="view-list">
+              <div class="cafe-card" onclick="go('detail')">
+                <div class="thumb t1"><span>카페 사진</span></div>
+                <div class="cafe-meta">
+                  <div class="cafe-name">하남 더테라스</div>
+                  <div class="cafe-sub">차로 22분 · 평일 10–18시</div>
+                  <div class="tags"><span class="tag g">콘센트 100%</span><span class="tag b">Wi-Fi 89Mbps</span><span class="tag g">조용함</span></div>
+                  <div class="price-row">3시간 13,500원 <span class="incl">· 디저트 포함</span></div>
+                </div>
+              </div>
+
+              <div class="cafe-card" onclick="go('detail')">
+                <div class="thumb t2"><span>카페 사진</span></div>
+                <div class="cafe-meta">
+                  <div class="cafe-name">남양주 숲속</div>
+                  <div class="cafe-sub">차로 35분 · 평일 9–19시</div>
+                  <div class="tags"><span class="tag g">콘센트 80%</span><span class="tag b">Wi-Fi</span><span class="tag p">뷰 좋음</span></div>
+                  <div class="price-row">3시간 14,000원 <span class="incl">· 음료 포함</span></div>
+                </div>
+              </div>
+
+              <div class="cafe-card" onclick="go('detail')">
+                <div class="thumb t3"><span>카페 사진</span></div>
+                <div class="cafe-meta">
+                  <div class="cafe-name">광교 호수뷰</div>
+                  <div class="cafe-sub">차로 28분 · 평일 8–20시</div>
+                  <div class="tags"><span class="tag b">Wi-Fi</span><span class="tag p">뷰 좋음</span><span class="tag o">통화 가능</span></div>
+                  <div class="price-row">3시간 13,000원 <span class="incl">· 음료 포함</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-map" style="display:none">
+              <div class="map-wrap">
+                <div id="leaflet-map"></div>
+
+                <div class="map-card" id="mapCard">
+                  <button class="close" onclick="closeMapCard()"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/close.svg')" aria-hidden="true"></i></button>
+                  <div class="mc-top">
+                    <div class="mc-thumb t1" id="mc-thumb"><i class="mi s24" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+                    <div class="mc-info">
+                      <div class="mc-name" id="mc-name">하남 더테라스</div>
+                      <div class="mc-meta" id="mc-meta">차로 22분 · 평일 10–18시</div>
+                      <div class="mc-tags" id="mc-tags"></div>
+                    </div>
+                  </div>
+                  <div class="mc-row">
+                    <div class="lt">
+                      <span>3시간 + 음료 포함</span>
+                      <b><span id="mc-price">7,500</span>원 <small id="mc-seats">· 4석 가능</small></b>
+                    </div>
+                    <button class="mc-btn" onclick="go('detail')">예약하기 ›</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <nav class="tabbar">
+          <div class="tab on" onclick="switchTab(this,'home')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/home-outline.svg')" aria-hidden="true"></i>홈
+          </div>
+          <div class="tab" onclick="switchTab(this,'reservations')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/event-note-outline.svg')" aria-hidden="true"></i>예약내역
+          </div>
+          <div class="tab" onclick="switchTab(this,'my')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/person-outline.svg')" aria-hidden="true"></i>마이
+          </div>
+        </nav>
+      </section>
+
+      <!-- ====== SCREEN 2 : DETAIL ====== -->
+      <section class="screen" id="s-detail">
+        <div class="nav">
+          <button class="back" onclick="go('home')"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/arrow-back-ios-new.svg')" aria-hidden="true"></i></button>
+          <div class="nav-title"></div>
+        </div>
+        <div class="scroll">
+          <div class="hero">카페 대표 사진</div>
+          <div class="pad">
+            <div class="detail-title">하남 더테라스</div>
+            <div class="detail-sub">경기 하남시 · 차로 22분</div>
+
+            <!-- 핵심 인프라 3종 -->
+            <div class="kpi-grid">
+              <div class="kpi">
+                <i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/wifi.svg')"></i>
+                <div class="kpi-v">89<span class="kpi-u">Mbps</span></div>
+                <div class="kpi-l">Wi-Fi 속도</div>
+              </div>
+              <div class="kpi">
+                <i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/graphic-eq.svg')"></i>
+                <div class="kpi-v">52<span class="kpi-u">dB</span></div>
+                <div class="kpi-l">평균 소음</div>
+              </div>
+              <div class="kpi">
+                <i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/power-outline.svg')"></i>
+                <div class="kpi-v">100<span class="kpi-u">%</span></div>
+                <div class="kpi-l">콘센트 비율</div>
+              </div>
+            </div>
+
+            <!-- 검증 배지 -->
+            <div class="verified-row">
+              <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/verified.svg')"></i>
+              <span>2026.04 실측 · 카공 적합도 표준화</span>
+            </div>
+
+            <!-- 부가 정보 - 칩 그룹 -->
+            <div class="meta-chips">
+              <span class="meta-chip"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/schedule.svg')"></i>체류 무제한</span>
+              <span class="meta-chip"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/luggage.svg')"></i>짐 보관</span>
+              <span class="meta-chip"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/call.svg')"></i>부스 통화 가능</span>
+              <span class="meta-chip"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/group.svg')"></i>1–4인</span>
+            </div>
+
+            <!-- 운영 규칙 (단일 행 강조) -->
+            <div class="rule-row">
+              <div class="rule-l">
+                <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/restaurant-outline.svg')"></i>
+                포함 메뉴
+              </div>
+              <div class="rule-v">커피 1잔 + 디저트</div>
+            </div>
+            <div class="rule-row">
+              <div class="rule-l">
+                <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')"></i>
+                추가 주문
+              </div>
+              <div class="rule-v">3시간당 1잔</div>
+            </div>
+            <div class="rule-row">
+              <div class="rule-l">
+                <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/event.svg')"></i>
+                예약 마감
+              </div>
+              <div class="rule-v">방문 24시간 전</div>
+            </div>
+
+            <div class="occ-title">시간대별 점유율</div>
+            <div class="occ">
+              <div class="col"><div class="bar" style="height:42%;background:var(--ink-soft)"></div><div class="lab">10시</div></div>
+              <div class="col"><div class="bar" style="height:64%;background:var(--ink)"></div><div class="lab">12시</div></div>
+              <div class="col"><div class="bar" style="height:34%;background:#e5e7eb"></div><div class="lab">14시</div></div>
+              <div class="col"><div class="bar" style="height:78%;background:var(--accent)"></div><div class="lab">16시</div></div>
+              <div class="col"><div class="bar" style="height:40%;background:var(--ink-soft)"></div><div class="lab">18시</div></div>
+              <div class="col"><div class="bar" style="height:24%;background:#e5e7eb"></div><div class="lab">20시</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <div class="footer-row">
+            <div class="footer-info">
+              <span class="f-price-lab">3시간 + 디저트 포함</span>
+              <span class="f-price">13,500원 · 오늘 4석 가능</span>
+            </div>
+            <button class="btn" onclick="go('seat')">좌석 선택</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 3 : BOOKING OPTIONS ====== -->
+      <section class="screen" id="s-seat">
+        <div class="nav">
+          <button class="back" onclick="go('detail')"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/arrow-back-ios-new.svg')" aria-hidden="true"></i></button>
+          <div class="nav-title">예약 옵션 · 하남 더테라스</div>
+        </div>
+        <div class="scroll">
+          <div class="pad">
+            <div class="dchip-row">
+              <div class="dchip"><div class="lab">방문 날짜</div><div class="val">2026.05.28 (목)</div></div>
+              <div class="dchip"><div class="lab">이용 시간</div><div class="val">14:00 — 17:00</div></div>
+            </div>
+
+            <div class="rule-notice">
+              <span class="rule-ic"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/schedule.svg')" aria-hidden="true"></i></span>
+              <div>
+                <b>방문 24시간 전까지 예약 가능</b>
+                <span>최소 인원 도달 시 자동 결제됩니다</span>
+              </div>
+            </div>
+
+            <div class="opt-title">인원 선택</div>
+            <div class="opt-grid">
+              <button class="opt-btn on" data-kind="party" data-key="1" data-price="13500" data-label="1인 · 1인석"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/person.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">1인</div>
+                <div class="opt-meta">기본 1인석</div>
+              </button>
+              <button class="opt-btn" data-kind="party" data-key="2" data-price="19000" data-label="2인 · 테이블석"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/group.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">2인</div>
+                <div class="opt-meta">2인 테이블</div>
+              </button>
+              <button class="opt-btn" data-kind="party" data-key="4" data-price="32000" data-label="3-4인 · 미팅석"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/groups.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">3-4인</div>
+                <div class="opt-meta">최대 4인</div>
+              </button>
+            </div>
+
+            <div class="opt-title">구역 선호 <span class="opt-hint">사장님이 좌석 배정</span></div>
+            <div class="opt-grid">
+              <button class="opt-btn on" data-kind="zone" data-key="window" data-label="창가"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/sensor-window-outline.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">창가</div>
+                <div class="opt-meta">자연광</div>
+              </button>
+              <button class="opt-btn" data-kind="zone" data-key="normal" data-label="일반석"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/chair.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">일반석</div>
+                <div class="opt-meta">중앙홀</div>
+              </button>
+              <button class="opt-btn" data-kind="zone" data-key="booth" data-label="집중 부스"
+                      onclick="pickOption(this)">
+                <div class="opt-ico"><i class="mi s20" style="--ic:url('https://api.iconify.design/material-symbols/volume-off.svg')" aria-hidden="true"></i></div>
+                <div class="opt-label">집중 부스</div>
+                <div class="opt-meta">통화 가능</div>
+              </button>
+            </div>
+
+            <div class="incl-card">
+              <div class="ic"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+              <div class="tx">
+                <b>커피 & 디저트 포함 작업좌석 패키지</b>
+                <span>3시간 + 커피 1잔 & 디저트 · 사장님이 좌석 배정</span>
+              </div>
+            </div>
+
+            <div class="process-info">
+              <div class="pi-title">예약 ~ 이용 흐름</div>
+              <div class="pi-step">
+                <div class="pi-num">1</div>
+                <div class="pi-tx">예약 신청 → 사장님 승인 (문자 알림)</div>
+              </div>
+              <div class="pi-step">
+                <div class="pi-num">2</div>
+                <div class="pi-tx">방문 시 입구 QR 체크인
+                  <small>도착 30분 전 문자 알림 + 배정 좌석 안내</small>
+                </div>
+              </div>
+              <div class="pi-step">
+                <div class="pi-num">3</div>
+                <div class="pi-tx">이용 종료 시 출구 QR 체크아웃
+                  <small>종료 15분 전 알림</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="selbar" id="selbar">
+          <div><div class="l">선택한 옵션</div><div class="seat-name" id="sel-name">1인 · 창가</div></div>
+          <div class="amt" id="sel-amt">13,500원</div>
+        </div>
+        <div class="footer">
+          <button class="btn full" id="pay-btn" onclick="go('confirm')">예약 신청하기</button>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 4 : CONFIRM ====== -->
+      <section class="screen" id="s-confirm">
+        <div class="scroll">
+          <div class="confirm">
+            <div class="check-badge">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff5a1f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <h2>예약 신청 완료</h2>
+            <div class="desc">사장님 승인 후 문자로 안내해드릴게요<br>방문 시 입구 QR로 체크인, 종료 시 출구 QR로 체크아웃</div>
+
+            <svg class="qr" viewBox="0 0 100 100" shape-rendering="crispEdges">
+              <rect width="100" height="100" fill="#fff"/>
+              <g fill="#16181c">
+                <rect x="6" y="6" width="22" height="22"/><rect x="11" y="11" width="12" height="12" fill="#fff"/><rect x="14" y="14" width="6" height="6"/>
+                <rect x="72" y="6" width="22" height="22"/><rect x="77" y="11" width="12" height="12" fill="#fff"/><rect x="80" y="14" width="6" height="6"/>
+                <rect x="6" y="72" width="22" height="22"/><rect x="11" y="77" width="12" height="12" fill="#fff"/><rect x="14" y="80" width="6" height="6"/>
+                <rect x="34" y="6" width="5" height="5"/><rect x="44" y="6" width="5" height="5"/><rect x="56" y="6" width="5" height="5"/>
+                <rect x="6" y="34" width="5" height="5"/><rect x="16" y="34" width="5" height="5"/><rect x="34" y="34" width="5" height="5"/><rect x="44" y="44" width="5" height="5"/><rect x="56" y="34" width="5" height="5"/><rect x="66" y="44" width="5" height="5"/><rect x="78" y="34" width="5" height="5"/><rect x="88" y="44" width="5" height="5"/>
+                <rect x="34" y="50" width="5" height="5"/><rect x="50" y="56" width="5" height="5"/><rect x="62" y="62" width="5" height="5"/><rect x="72" y="56" width="5" height="5"/><rect x="84" y="62" width="5" height="5"/>
+                <rect x="34" y="72" width="5" height="5"/><rect x="44" y="78" width="5" height="5"/><rect x="56" y="72" width="5" height="5"/><rect x="50" y="88" width="5" height="5"/><rect x="66" y="78" width="5" height="5"/><rect x="78" y="72" width="5" height="5"/><rect x="88" y="84" width="5" height="5"/>
+                <rect x="44" y="34" width="5" height="5"/><rect x="66" y="16" width="5" height="5"/>
+              </g>
+            </svg>
+
+            <div class="summary">
+              <div class="srow"><span class="k">예약 카페</span><span class="v">하남 더테라스</span></div>
+              <div class="srow"><span class="k">예약 옵션</span><span class="v" id="cf-seat">1인 · 창가</span></div>
+              <div class="srow"><span class="k">날짜·시간</span><span class="v">5/28 (목) 14:00-17:00</span></div>
+              <div class="srow"><span class="k">포함 메뉴</span><span class="v">커피 1잔 + 디저트</span></div>
+              <div class="srow"><span class="k">결제 금액</span><span class="v" id="cf-amt">13,500원</span></div>
+            </div>
+
+            <div class="sms-section" style="display:none">SMS section removed</div>
+
+            <div class="notice">
+              <div class="t">! 매장 룰</div>
+              <div class="d">3시간 초과 시 음료 1잔 추가 주문 부탁드려요</div>
+            </div>
+
+            <div class="twin-btn">
+              <button class="ghost" onclick="alert('지도 앱으로 길찾기를 시작합니다 (시연)')">길찾기</button>
+              <button class="ghost" onclick="alert('카카오톡 공유 (시연)')">카카오톡 공유</button>
+            </div>
+            <button class="btn full" onclick="go('reservations')">예약내역에서 확인하기</button>
+            <div class="diff">처음으로 돌아가려면<br>아래 버튼을 누르세요</div>
+            <button class="ghost" style="margin-top:10px;width:100%" onclick="resetFlow()">처음 화면으로</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 5a : RESERVATIONS (예약내역) ====== -->
+      <section class="screen" id="s-reservations">
+        <div class="my-head">
+          <div class="my-greet">예약내역</div>
+          <div class="my-sub">진행 중인 예약과 지난 예약을 확인하세요</div>
+        </div>
+
+        <div class="resv-filter">
+          <button class="resv-fbtn on">전체</button>
+          <button class="resv-fbtn">진행/예정</button>
+          <button class="resv-fbtn">완료</button>
+          <button class="resv-fbtn">취소</button>
+        </div>
+
+        <div class="scroll">
+          <div class="sec-title">진행 중 · 다가오는 예약</div>
+
+          <div class="res-card">
+            <div class="res-thumb t1"><i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+            <div class="res-meta">
+              <div class="res-name">하남 더테라스 · 창가 W2</div>
+              <div class="res-time">5/28 (목) 14:00 - 17:00</div>
+              <span class="res-badge now">이용 중 · 종료 15분 전 알림</span>
+            </div>
+            <button class="res-qr-btn out" onclick="go('checkout')">체크아웃</button>
+          </div>
+
+          <div class="res-card">
+            <div class="res-thumb t2"><i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/forest.svg')" aria-hidden="true"></i></div>
+            <div class="res-meta">
+              <div class="res-name">남양주 숲속 · 집중 부스</div>
+              <div class="res-time">5/30 (토) 10:00 - 13:00</div>
+              <span class="res-badge up">승인 완료 · 30분 전 알림 예정</span>
+            </div>
+            <button class="res-qr-btn" onclick="alert('입구 QR 체크인 (시연)')">체크인</button>
+          </div>
+
+          <div class="sec-title" style="margin-top:14px">지난 예약</div>
+
+          <div class="res-card">
+            <div class="res-thumb t3"><i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/landscape.svg')" aria-hidden="true"></i></div>
+            <div class="res-meta">
+              <div class="res-name">광교 호수뷰 · T3</div>
+              <div class="res-time">5/22 (목) 13:00 - 16:00</div>
+              <span class="res-badge done">완료 · 후기 작성하기</span>
+            </div>
+          </div>
+
+          <div class="res-card">
+            <div class="res-thumb t1"><i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+            <div class="res-meta">
+              <div class="res-name">성수 브릭하우스 · 일반석</div>
+              <div class="res-time">5/15 (목) 15:00 - 18:00</div>
+              <span class="res-badge done">완료</span>
+            </div>
+          </div>
+
+          <div style="height:24px"></div>
+        </div>
+
+        <nav class="tabbar">
+          <div class="tab" onclick="switchTab(this,'home')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/home-outline.svg')" aria-hidden="true"></i>홈
+          </div>
+          <div class="tab on" onclick="switchTab(this,'reservations')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/event-note.svg')" aria-hidden="true"></i>예약내역
+          </div>
+          <div class="tab" onclick="switchTab(this,'my')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/person-outline.svg')" aria-hidden="true"></i>마이
+          </div>
+        </nav>
+      </section>
+
+      <!-- ====== SCREEN 5b : MY (마이 · 사용자 정보) ====== -->
+      <section class="screen" id="s-my">
+        <div class="my-head">
+          <div class="profile-row">
+            <div class="profile-avatar">
+              <i class="mi s32" style="--ic:url('https://api.iconify.design/material-symbols/account-circle.svg')" aria-hidden="true"></i>
+            </div>
+            <div class="profile-info">
+              <div class="my-greet">다인님</div>
+              <div class="my-sub">단골 등급 B+ · 이번 달 4번 카공</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat accent"><div class="v">4회</div><div class="l">이번 달 예약</div></div>
+          <div class="stat"><div class="v">12h</div><div class="l">총 집중 시간</div></div>
+          <div class="stat"><div class="v">B+</div><div class="l">단골 등급</div></div>
+        </div>
+
+        <div class="scroll">
+          <div class="sec-title">설정</div>
+          <div class="menu-list">
+            <div class="menu-item">
+              <span class="l"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/credit-card-outline.svg')" aria-hidden="true"></i> &nbsp;결제 수단 관리</span>
+              <span class="arr">›</span>
+            </div>
+            <div class="menu-item">
+              <span class="l"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/notifications-outline.svg')" aria-hidden="true"></i> &nbsp;알림 / 문자 수신</span>
+              <span class="v">활성</span>
+            </div>
+            <div class="menu-item">
+              <span class="l"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/favorite-outline.svg')" aria-hidden="true"></i> &nbsp;취향 다시 선택</span>
+              <span class="arr">›</span>
+            </div>
+            <div class="menu-item">
+              <span class="l"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/help-outline.svg')" aria-hidden="true"></i> &nbsp;고객센터 / 도움말</span>
+              <span class="arr">›</span>
+            </div>
+          </div>
+
+          <div class="sec-title" style="margin-top:14px">사업자 영역</div>
+          <div class="menu-list">
+            <div class="menu-item" onclick="setOwnerMode(true)">
+              <span class="l"><i class="mi s18" style="--ic:url('https://api.iconify.design/material-symbols/storefront.svg')" aria-hidden="true"></i> &nbsp;사장님 모드로 전환</span>
+              <span class="v">사업자 →</span>
+            </div>
+          </div>
+
+          <div style="height:24px"></div>
+        </div>
+
+        <nav class="tabbar">
+          <div class="tab" onclick="switchTab(this,'home')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/home-outline.svg')" aria-hidden="true"></i>홈
+          </div>
+          <div class="tab" onclick="switchTab(this,'reservations')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/event-note-outline.svg')" aria-hidden="true"></i>예약내역
+          </div>
+          <div class="tab on" onclick="switchTab(this,'my')">
+            <i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/person.svg')" aria-hidden="true"></i>마이
+          </div>
+        </nav>
+      </section>
+
+      <!-- ====== SCREEN : CHECKOUT (체크아웃 완료) ====== -->
+      <section class="screen" id="s-checkout">
+        <div class="scroll">
+          <div class="checkout">
+            <div class="check-badge" style="margin-top:28px;">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <h2 style="font-size:24px; font-weight:800; margin:6px 0 8px; text-align:center;">체크아웃 완료</h2>
+            <div class="checkout-desc">오늘도 좋은 작업이었길 바라요</div>
+
+            <!-- 이용 요약 -->
+            <div class="checkout-summary">
+              <div class="checkout-cafe">
+                <div class="res-thumb t1" style="margin:0 auto 12px;"><i class="mi s22" style="--ic:url('https://api.iconify.design/material-symbols/local-cafe-outline.svg')" aria-hidden="true"></i></div>
+                <div class="checkout-name">하남 더테라스 · 창가 W2</div>
+                <div class="checkout-time">5/28 (목) 14:00 - 16:48</div>
+              </div>
+
+              <div class="checkout-stats">
+                <div class="cstat">
+                  <div class="cstat-v">2h 48m</div>
+                  <div class="cstat-l">머문 시간</div>
+                </div>
+                <div class="cstat">
+                  <div class="cstat-v accent">+1<small>회</small></div>
+                  <div class="cstat-l">이번 달 카공</div>
+                </div>
+                <div class="cstat">
+                  <div class="cstat-v">13,500<small>원</small></div>
+                  <div class="cstat-l">결제 완료</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 후기 작성 유도 -->
+            <div class="checkout-rate">
+              <div class="checkout-rate-title">오늘 이용 어떠셨어요?</div>
+              <div class="checkout-rate-row">
+                <button class="rate-emoji" onclick="pickRate(this)">
+                  <i class="mi s28" style="--ic:url('https://api.iconify.design/material-symbols/sentiment-very-dissatisfied-outline.svg')" aria-hidden="true"></i>
+                </button>
+                <button class="rate-emoji" onclick="pickRate(this)">
+                  <i class="mi s28" style="--ic:url('https://api.iconify.design/material-symbols/sentiment-dissatisfied-outline.svg')" aria-hidden="true"></i>
+                </button>
+                <button class="rate-emoji" onclick="pickRate(this)">
+                  <i class="mi s28" style="--ic:url('https://api.iconify.design/material-symbols/sentiment-neutral-outline.svg')" aria-hidden="true"></i>
+                </button>
+                <button class="rate-emoji" onclick="pickRate(this)">
+                  <i class="mi s28" style="--ic:url('https://api.iconify.design/material-symbols/sentiment-satisfied-outline.svg')" aria-hidden="true"></i>
+                </button>
+                <button class="rate-emoji on" onclick="pickRate(this)">
+                  <i class="mi s28" style="--ic:url('https://api.iconify.design/material-symbols/sentiment-very-satisfied.svg')" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+
+            <div style="height:12px"></div>
+          </div>
+        </div>
+        <div class="footer">
+          <button class="btn full" onclick="go('reservations')">예약내역으로</button>
+          <button class="ghost" style="width:100%; margin-top:10px;" onclick="alert('후기 작성 화면 (시연)')">상세 후기 남기기</button>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN 6 : OWNER ====== -->
+      <section class="screen" id="s-owner">
+        <div class="owner-bar">
+          <span><span class="dot"></span>사장님 모드 · 실시간 동기화 중</span>
+          <button onclick="setOwnerMode(false)">사용자 모드</button>
+        </div>
+        <div class="scroll">
+          <div class="owner-head">
+            <div class="owner-shop">하남 더테라스 · 사장님</div>
+            <div class="owner-greet">오늘의 카공 매출</div>
+          </div>
+
+          <div class="owner-summary">
+            <div class="lab">평일 낮 유휴좌석 · 오늘 누적</div>
+            <div class="big">68,500원</div>
+            <div class="row">
+              <div class="c"><div class="v">9건</div><div class="l">완료 예약</div></div>
+              <div class="c"><div class="v">3건</div><div class="l">진행 중</div></div>
+              <div class="c"><div class="v">52%</div><div class="l">좌석 점유</div></div>
+            </div>
+          </div>
+
+          <div class="sec-title" style="padding:0 22px">오늘 예약 현황 <span class="more">전체보기</span></div>
+
+          <div class="resv-list">
+            <div class="resv-item">
+              <div class="resv-time"><div class="h">10:00</div><div class="m">3시간</div></div>
+              <div class="resv-info">
+                <div class="who">김O빈 · W2 창가석</div>
+                <div class="det">디저트 포함 · 7,500원</div>
+              </div>
+              <span class="resv-state done">완료</span>
+            </div>
+            <div class="resv-item">
+              <div class="resv-time"><div class="h">13:00</div><div class="m">3시간</div></div>
+              <div class="resv-info">
+                <div class="who">박O진 · T3 2인석</div>
+                <div class="det">미팅 · 음료 2잔 포함 · 13,000원</div>
+              </div>
+              <span class="resv-state ok">진행 중</span>
+            </div>
+            <div class="resv-item">
+              <div class="resv-time"><div class="h">14:00</div><div class="m">3시간</div></div>
+              <div class="resv-info">
+                <div class="who">이O인 · W1 창가석</div>
+                <div class="det">디저트 포함 · 7,500원</div>
+              </div>
+              <span class="resv-state wait">체크인 대기</span>
+            </div>
+            <div class="resv-item">
+              <div class="resv-time"><div class="h">16:00</div><div class="m">2시간</div></div>
+              <div class="resv-info">
+                <div class="who">최O준 · 집중 부스</div>
+                <div class="det">통화 가능석 · 음료 포함 · 9,000원</div>
+              </div>
+              <span class="resv-state ok">진행 중</span>
+            </div>
+          </div>
+
+          <div class="chart-card">
+            <h4>이번 주 시간대별 예약 (월~금)</h4>
+            <div class="occ">
+              <div class="col"><div class="bar" style="height:30%;background:#e5e7eb"></div><div class="lab">10시</div></div>
+              <div class="col"><div class="bar" style="height:55%;background:var(--ink-soft)"></div><div class="lab">12시</div></div>
+              <div class="col"><div class="bar" style="height:82%;background:var(--ink)"></div><div class="lab">14시</div></div>
+              <div class="col"><div class="bar" style="height:90%;background:var(--accent)"></div><div class="lab">16시</div></div>
+              <div class="col"><div class="bar" style="height:48%;background:var(--ink-soft)"></div><div class="lab">18시</div></div>
+              <div class="col"><div class="bar" style="height:25%;background:#e5e7eb"></div><div class="lab">20시</div></div>
+            </div>
+            <div class="legend-mini" style="margin-top:10px">평일 낮 비피크 시간대(14-16시) 점유율 90% 달성</div>
+          </div>
+
+          <div class="sec-title" style="padding:0 22px">매장 운영 설정</div>
+          <div class="menu-list" style="padding-bottom:20px;">
+            <div class="menu-item" onclick="go('owner-settings')">
+              <span class="l">예약 가능 좌석 · 시간대</span>
+              <span class="v">8석 · 10-18시</span>
+            </div>
+            <div class="menu-item" onclick="go('owner-settings')">
+              <span class="l">매장 룰 (체류 · 추가 주문)</span>
+              <span class="v">3시간당 1잔</span>
+            </div>
+            <div class="menu-item" onclick="go('owner-settings')">
+              <span class="l">노트북 가능석 분리</span>
+              <span class="v">창가 · 부스</span>
+            </div>
+            <div class="menu-item">
+              <span class="l">월 정산 리포트</span>
+              <span class="arr">›</span>
+            </div>
+          </div>
+          <div style="height:18px"></div>
+        </div>
+      </section>
+
+      <!-- ====== SCREEN : OWNER SETTINGS (매장 운영 설정) ====== -->
+      <section class="screen" id="s-owner-settings">
+        <div class="owner-bar">
+          <span><span class="dot"></span>사장님 모드 · 매장 운영 설정</span>
+          <button onclick="go('owner')">‹ 대시보드</button>
+        </div>
+        <div class="scroll">
+          <div class="pad" style="padding:18px 22px 22px;">
+            <div style="font-size:22px; font-weight:800; margin-bottom:6px;">매장 운영 설정</div>
+            <div style="font-size:13px; color:var(--ink-soft); margin-bottom:22px;">하남 더테라스 · 변경 즉시 반영됩니다</div>
+
+            <!-- 운영 시간 -->
+            <div class="set-section">
+              <div class="set-title">카공 예약 가능 시간대</div>
+              <div class="set-sub">평일·주말 분리해서 설정할 수 있어요</div>
+              <div class="set-time-row">
+                <div class="set-time-cell">
+                  <div class="set-time-lab">시작</div>
+                  <div class="set-time-v">10:00</div>
+                </div>
+                <div class="set-time-sep">—</div>
+                <div class="set-time-cell">
+                  <div class="set-time-lab">종료</div>
+                  <div class="set-time-v">18:00</div>
+                </div>
+              </div>
+              <div class="pref-row" style="margin-top:10px;">
+                <button class="pref-chip on" onclick="togglePref(this,'days')">평일</button>
+                <button class="pref-chip" onclick="togglePref(this,'days')">주말</button>
+                <button class="pref-chip" onclick="togglePref(this,'days')">매일</button>
+              </div>
+            </div>
+
+            <!-- 좌석 -->
+            <div class="set-section">
+              <div class="set-title">카공 예약 가능 좌석</div>
+              <div class="set-sub">탭으로 카공석을 열고 닫을 수 있어요</div>
+              <div class="seat-toggle-grid">
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/sensor-window-outline.svg')" aria-hidden="true"></i>
+                  창가 W1
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/sensor-window-outline.svg')" aria-hidden="true"></i>
+                  창가 W2
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/sensor-window-outline.svg')" aria-hidden="true"></i>
+                  창가 W3
+                </button>
+                <button class="seat-toggle" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/chair.svg')" aria-hidden="true"></i>
+                  일반 T1
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/chair.svg')" aria-hidden="true"></i>
+                  일반 T2
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/volume-off.svg')" aria-hidden="true"></i>
+                  부스 B1
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/volume-off.svg')" aria-hidden="true"></i>
+                  부스 B2
+                </button>
+                <button class="seat-toggle on" onclick="toggleSeat(this)">
+                  <i class="mi s16" style="--ic:url('https://api.iconify.design/material-symbols/chair.svg')" aria-hidden="true"></i>
+                  일반 T3
+                </button>
+              </div>
+              <div class="set-hint">현재 <b>8석 중 7석</b>이 카공 예약 가능</div>
+            </div>
+
+            <!-- 매장 룰 -->
+            <div class="set-section">
+              <div class="set-title">매장 룰</div>
+              <div class="set-sub">손님과 사장님이 모두 편한 기준</div>
+              <div class="set-toggle-row">
+                <div class="set-toggle-l">
+                  <div class="set-toggle-name">최대 체류 시간 제한</div>
+                  <div class="set-toggle-desc">현재: 제한 없음</div>
+                </div>
+                <div class="switch off" onclick="toggleSwitch(this)"><span class="switch-thumb"></span></div>
+              </div>
+              <div class="set-toggle-row">
+                <div class="set-toggle-l">
+                  <div class="set-toggle-name">추가 주문 룰</div>
+                  <div class="set-toggle-desc">3시간당 음료 1잔</div>
+                </div>
+                <div class="switch on" onclick="toggleSwitch(this)"><span class="switch-thumb"></span></div>
+              </div>
+              <div class="set-toggle-row">
+                <div class="set-toggle-l">
+                  <div class="set-toggle-name">통화·온라인 회의 허용</div>
+                  <div class="set-toggle-desc">부스석에 한해 허용</div>
+                </div>
+                <div class="switch on" onclick="toggleSwitch(this)"><span class="switch-thumb"></span></div>
+              </div>
+            </div>
+
+            <div style="height:24px"></div>
+          </div>
+        </div>
+        <div class="footer">
+          <button class="btn full" onclick="alert('저장됨 (시연)'); go('owner');">변경사항 저장</button>
+        </div>
+      </section>
+
+    </div>
+
+  </div>
+  <div class="caption">
+    클릭 가능한 프로토타입 · <b>온보딩 → 카페 탐색 → 예약 → 예약내역 · 마이 → 사장님 대시보드</b>
+  </div>
+</div>
+
+<script>
+  const screens = {
+    splash: document.getElementById('s-splash'),
+    onb: document.getElementById('s-onb'),
+    category: document.getElementById('s-category'),
+    home: document.getElementById('s-home'),
+    detail: document.getElementById('s-detail'),
+    seat: document.getElementById('s-seat'),
+    confirm: document.getElementById('s-confirm'),
+    reservations: document.getElementById('s-reservations'),
+    my: document.getElementById('s-my'),
+    checkout: document.getElementById('s-checkout'),
+    owner: document.getElementById('s-owner'),
+    'owner-settings': document.getElementById('s-owner-settings'),
+  };
+  const order = ['splash','onb','category','home','detail','seat','confirm','reservations','my','checkout','owner','owner-settings'];
+  let current = 'splash';
+  let onbIdx = 0;
+  const pickedCats = new Set();
+  const booking = { party:'1', partyLabel:'1인 · 1인석', partyPrice:13500, zone:'window', zoneLabel:'창가' };
+
+  function go(name){
+    if(name === current) return;
+    const goingForward = order.indexOf(name) > order.indexOf(current);
+    const from = screens[current];
+    const to = screens[name];
+
+    if(name === 'confirm'){ fillConfirm(); }
+
+    to.style.transition = 'none';
+    to.style.transform = goingForward ? 'translateX(100%)' : 'translateX(-22%)';
+    to.style.opacity = goingForward ? '0' : '.4';
+    to.offsetHeight;
+    to.style.transition = '';
+
+    from.classList.remove('active');
+    if(goingForward){ from.classList.add('behind'); }
+    else { from.style.transform = 'translateX(100%)'; from.style.opacity = '0'; }
+
+    to.classList.remove('behind');
+    to.classList.add('active');
+    to.style.transform = ''; to.style.opacity = '';
+
+    setTimeout(()=>{ from.classList.remove('behind'); }, 460);
+    current = name;
+    const sc = screens[name].querySelector('.scroll');
+    if(sc) sc.scrollTop = 0;
+    document.body.classList.toggle('splash-active', name === 'splash');
+    updatePresenterBar(name);
+    syncTabbar(name);
+  }
+
+  function presenterJump(key){
+    if(key === 'home-list' || key === 'home-map'){
+      const wasHome = current === 'home';
+      if(!wasHome) go('home');
+      setTimeout(() => {
+        const segBtns = document.querySelectorAll('#s-home .seg button');
+        const idx = key === 'home-map' ? 1 : 0;
+        segToggle(segBtns[idx], key === 'home-map' ? 'map' : 'list');
+      }, wasHome ? 30 : 480);
+    } else if(key === 'splash'){
+      // 발표바에서 처음으로 돌아가기 — 상태 리셋 후 자동 전환 다시 무장
+      resetFlow();
+      armSplashAutoAdvance();
+    } else if(key === 'onb'){
+      go('onb');
+    } else {
+      go(key);
+    }
+  }
+
+  function updatePresenterBar(key){
+    let activeKey = key;
+    if(key === 'home') activeKey = 'home-list';
+    document.querySelectorAll('.pb-btn').forEach(b => {
+      b.classList.toggle('on', b.dataset.screen === activeKey);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if(tag === 'input' || tag === 'textarea') return;
+    if(e.metaKey || e.ctrlKey || e.altKey) return;
+    if((e.key >= '0' && e.key <= '9')){
+      // pb-num의 텍스트와 일치하는 버튼을 찾아 클릭 (스플래시 같은 단축키 없는 버튼은 건너뜀)
+      const btns = document.querySelectorAll('.pb-btn');
+      for(const b of btns){
+        const num = b.querySelector('.pb-num');
+        if(num && num.textContent.trim() === e.key){
+          b.click();
+          return;
+        }
+      }
+    }
+  });
+
+  function onbNext(){
+    onbIdx += 1;
+    if(onbIdx > 2){ go('category'); return; }
+    document.querySelectorAll('.onb-slide').forEach(s=>{
+      s.classList.toggle('on', Number(s.dataset.idx) === onbIdx);
+    });
+    document.querySelectorAll('.onb-dot').forEach((d,i)=>{
+      d.classList.toggle('on', i === onbIdx);
+    });
+    document.getElementById('onb-cta').textContent = '다음';
+  }
+
+  function toggleCat(el){
+    const key = el.dataset.cat;
+    if(pickedCats.has(key)){
+      pickedCats.delete(key);
+      el.classList.remove('on');
+    } else {
+      pickedCats.add(key);
+      el.classList.add('on');
+    }
+    updateCatCTA();
+  }
+  function updateCatCTA(){
+    const cta = document.getElementById('cat-cta');
+    const cnt = document.getElementById('cat-count');
+    const pill = document.getElementById('cat-pill');
+    const ctaLabel = document.getElementById('cat-cta-label');
+    const n = pickedCats.size;
+    if(cnt) cnt.textContent = n;
+    if(pill){
+      if(n === 0) pill.textContent = '2개 이상 선택해주세요';
+      else if(n === 1) pill.textContent = '1개 더 고르면 추천이 정확해져요';
+      else pill.textContent = `${n}개 취향 반영 중`;
+    }
+    // CTA: step 1 → 선택 개수 표시 + 1개 미만이면 비활성, step 2 → 항상 활성 "시작하기"
+    if(catStep === 1){
+      ctaLabel.innerHTML = `<span id="cat-count">${n}</span>개 선택 · 다음`;
+      cta.disabled = n < 1;
+    } else {
+      ctaLabel.textContent = '시작하기';
+      cta.disabled = false;
+    }
+  }
+
+  // 카테고리 페이지 step: 1=이미지 선택, 2=거리/환경
+  let catStep = 1;
+  function catGoStep(step){
+    catStep = step;
+    document.querySelectorAll('#s-category .cat-step-pane').forEach(p => {
+      p.style.display = (Number(p.dataset.step) === step) ? '' : 'none';
+    });
+    const stepInd = document.getElementById('cat-step-indicator');
+    if(stepInd) stepInd.textContent = `STEP ${step} / 2`;
+    const catBack = document.getElementById('cat-back');
+    if(catBack) catBack.style.display = (step === 1) ? 'none' : '';
+    const sc = document.getElementById('cat-scroll');
+    if(sc) sc.scrollTop = 0;
+    updateCatCTA();
+  }
+  function catNextOrFinish(){
+    if(catStep === 1){
+      if(pickedCats.size < 1) return;
+      catGoStep(2);
+      return;
+    }
+    // step 2 → 홈으로
+    go('home');
+    // 다음 진입을 위해 step 1로 리셋 (이동 후 비동기로)
+    setTimeout(() => catGoStep(1), 500);
+  }
+  function finishCategory(skipped){
+    if(skipped){
+      pickedCats.clear();
+      document.querySelectorAll('.cat-card.on').forEach(c=>c.classList.remove('on'));
+    }
+    go('home');
+    setTimeout(() => catGoStep(1), 500);
+  }
+
+  function toggleChip(el){ el.classList.toggle('on'); }
+
+  // 온보딩 - 선호 거리/환경 칩
+  // mode: 'single' (기본) - 같은 그룹에서 1개만 선택 / 'multi' - 중복 선택
+  function togglePref(el, group, mode){
+    const isMulti = mode === 'multi';
+    if(isMulti){
+      el.classList.toggle('on');
+      return;
+    }
+    // single: 같은 그룹 내 다른 칩 해제 후 자기 활성
+    const row = el.parentElement;
+    row.querySelectorAll('.pref-chip').forEach(c => c.classList.remove('on'));
+    el.classList.add('on');
+  }
+  const cafes = [
+    {name:'하남 더테라스', thumb:'t1', icon:'local-cafe-outline', lat:37.5396, lng:127.2148,
+     meta:'차로 22분 · 평일 10–18시',
+     tags:[['g','콘센트 100%'],['b','Wi-Fi 89Mbps'],['g','조용함']],
+     price:'13,500', seats:'4석 가능'},
+    {name:'남양주 숲속', thumb:'t2', icon:'forest', lat:37.6364, lng:127.2164,
+     meta:'차로 35분 · 평일 9–19시',
+     tags:[['g','콘센트'],['b','Wi-Fi'],['p','뷰 좋음']],
+     price:'14,000', seats:'2석 가능'},
+    {name:'광교 호수뷰', thumb:'t3', icon:'landscape', lat:37.2855, lng:127.0540,
+     meta:'차로 28분 · 평일 8–20시',
+     tags:[['b','Wi-Fi'],['p','뷰 좋음'],['o','통화 가능']],
+     price:'13,000', seats:'6석 가능'},
+    {name:'성수 브릭하우스', thumb:'t1', icon:'roofing', lat:37.5447, lng:127.0557,
+     meta:'지하철 5분 · 평일 11–20시',
+     tags:[['g','콘센트'],['b','Wi-Fi'],['p','감성']],
+     price:'15,000', seats:'3석 가능'},
+    {name:'연남 워크룸', thumb:'t2', icon:'menu-book', lat:37.5612, lng:126.9248,
+     meta:'지하철 3분 · 평일 10–22시',
+     tags:[['g','콘센트 100%'],['b','Wi-Fi'],['g','조용함']],
+     price:'13,500', seats:'5석 가능'},
+    {name:'강남 포커스랩', thumb:'t3', icon:'work-outline', lat:37.4985, lng:127.0276,
+     meta:'역세권 1분 · 평일 8–22시',
+     tags:[['g','콘센트 100%'],['b','Wi-Fi 100M+'],['o','통화 가능']],
+     price:'15,500', seats:'2석 가능'},
+    {name:'안국 한옥책방', thumb:'t1', icon:'temple-buddhist', lat:37.5786, lng:126.9831,
+     meta:'지하철 7분 · 평일 10–19시',
+     tags:[['g','조용함'],['b','Wi-Fi'],['p','북카페']],
+     price:'14,000', seats:'4석 가능'},
+    {name:'일산 호수옆', thumb:'t2', icon:'waves', lat:37.6700, lng:126.7589,
+     meta:'차로 40분 · 평일 9–20시',
+     tags:[['g','콘센트'],['b','Wi-Fi'],['p','뷰 좋음']],
+     price:'13,000', seats:'7석 가능'}
+  ];
+  let mapInstance = null;
+  let mapMarkers = [];
+
+  function initMap(){
+    if(mapInstance) return;
+    mapInstance = L.map('leaflet-map', {
+      zoomControl: false,
+      attributionControl: true
+    }).setView([37.520, 127.020], 10);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '© OpenStreetMap'
+    }).addTo(mapInstance);
+
+    L.control.zoom({position:'topright'}).addTo(mapInstance);
+
+    cafes.forEach((c, i) => {
+      const html = `<div class="pin-body"><span class="dot"><i class="mi s14" style="--ic:url('https://api.iconify.design/material-symbols/${c.icon}.svg')"></i></span>${c.price}</div>`;
+      const icon = L.divIcon({
+        className: 'cafe-marker',
+        html: html,
+        iconSize: [80, 36],
+        iconAnchor: [40, 36]
+      });
+      const m = L.marker([c.lat, c.lng], {icon}).addTo(mapInstance);
+      m.cafeIdx = i;
+      m.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        showMapCard(i, m);
+      });
+      mapMarkers.push(m);
+    });
+
+    const bounds = L.latLngBounds(cafes.map(c => [c.lat, c.lng]));
+    mapInstance.fitBounds(bounds, {padding:[40, 40], maxZoom: 11});
+
+    mapInstance.on('click', () => closeMapCard());
+  }
+
+  function showMapCard(i, marker){
+    const c = cafes[i];
+    mapMarkers.forEach(mk => {
+      const el = mk.getElement();
+      if(el) el.classList.toggle('sel', mk === marker);
+    });
+
+    document.getElementById('mc-name').textContent  = c.name;
+    document.getElementById('mc-meta').textContent  = c.meta;
+    document.getElementById('mc-price').textContent = c.price;
+    document.getElementById('mc-seats').textContent = '· ' + c.seats;
+
+    const thumb = document.getElementById('mc-thumb');
+    thumb.className = 'mc-thumb ' + c.thumb;
+    thumb.innerHTML = `<i class="mi s24" style="--ic:url('https://api.iconify.design/material-symbols/${c.icon}.svg')"></i>`;
+
+    const tagsHost = document.getElementById('mc-tags');
+    tagsHost.innerHTML = '';
+    c.tags.forEach(([color, label]) => {
+      const span = document.createElement('span');
+      span.className = 'tag ' + color;
+      span.textContent = label;
+      tagsHost.appendChild(span);
+    });
+
+    document.getElementById('mapCard').classList.add('on');
+    mapInstance.panTo([c.lat, c.lng], {animate:true, duration:.4});
+  }
+
+  function closeMapCard(){
+    document.getElementById('mapCard').classList.remove('on');
+    mapMarkers.forEach(mk => {
+      const el = mk.getElement();
+      if(el) el.classList.remove('sel');
+    });
+  }
+
+  function segToggle(el, mode){
+    el.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+    el.classList.add('on');
+    const list = document.getElementById('view-list');
+    const map  = document.getElementById('view-map');
+    const scroller = document.querySelector('#s-home .scroll');
+    if(mode === 'map'){
+      list.style.display = 'none';
+      map.style.display = 'block';
+      setTimeout(() => {
+        initMap();
+        if(mapInstance) mapInstance.invalidateSize();
+        const segEl = document.querySelector('#s-home .seg');
+        scroller.scrollTo({top: segEl.offsetTop - 12, behavior: 'smooth'});
+      }, 60);
+    } else {
+      list.style.display = 'block';
+      map.style.display = 'none';
+      closeMapCard();
+      scroller.scrollTo({top: 0, behavior: 'smooth'});
+    }
+    updatePresenterBar(mode === 'map' ? 'home-map' : 'home-list');
+  }
+
+  function switchTab(el, target){
+    // 활성 상태 동기화는 go() → syncTabbar()에서 일괄 처리
+    go(target);
+  }
+
+  /**
+   * 모든 탭바의 활성 상태를 현재 화면 기준으로 동기화한다.
+   * 홈/예약내역/마이 페이지마다 각각 자기 탭바가 있어,
+   * 한 페이지에서 다른 페이지로 이동하면 새 페이지의 탭바도 활성이 맞아야 함.
+   */
+  function syncTabbar(name){
+    // 탭바가 노출되는 화면만 동기화 대상 (홈/예약내역/마이)
+    const tabPages = ['home','reservations','my'];
+    if(!tabPages.includes(name)) return;
+    document.querySelectorAll('.tabbar').forEach(bar => {
+      bar.querySelectorAll('.tab').forEach(t => {
+        const onclick = t.getAttribute('onclick') || '';
+        // onclick="switchTab(this,'home')" 에서 target 추출
+        const m = onclick.match(/switchTab\(this,\s*'([^']+)'\)/);
+        if(!m) return;
+        const target = m[1];
+        t.classList.toggle('on', target === name);
+      });
+    });
+  }
+
+  function pickOption(el){
+    const kind = el.dataset.kind;
+    document.querySelectorAll(`.opt-btn[data-kind="${kind}"]`).forEach(b => b.classList.remove('on'));
+    el.classList.add('on');
+    if(kind === 'party'){
+      booking.party = el.dataset.key;
+      booking.partyLabel = el.dataset.label;
+      booking.partyPrice = parseInt(el.dataset.price, 10);
+    } else if(kind === 'zone'){
+      booking.zone = el.dataset.key;
+      booking.zoneLabel = el.dataset.label;
+    }
+    refreshBookingBar();
+  }
+  function refreshBookingBar(){
+    const partyShort = booking.partyLabel.split(' · ')[0];
+    document.getElementById('sel-name').textContent = `${partyShort} · ${booking.zoneLabel}`;
+    document.getElementById('sel-amt').textContent = won(booking.partyPrice);
+  }
+
+  function fillConfirm(){
+    const partyShort = booking.partyLabel.split(' · ')[0];
+    document.getElementById('cf-seat').textContent = `${partyShort} · ${booking.zoneLabel}`;
+    document.getElementById('cf-amt').textContent = won(booking.partyPrice);
+  }
+
+  function won(n){ return n.toLocaleString('ko-KR') + '원'; }
+
+  function resetFlow(){
+    onbIdx = 0;
+    catStep = 1;
+    pickedCats.clear();
+    document.querySelectorAll('.cat-card.on').forEach(c=>c.classList.remove('on'));
+    updateCatCTA();
+    catGoStep(1);
+    booking.party = '1'; booking.partyLabel = '1인 · 1인석'; booking.partyPrice = 13500;
+    booking.zone = 'window'; booking.zoneLabel = '창가';
+    document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('on'));
+    const firstParty = document.querySelector('.opt-btn[data-kind="party"][data-key="1"]');
+    const firstZone  = document.querySelector('.opt-btn[data-kind="zone"][data-key="window"]');
+    if(firstParty) firstParty.classList.add('on');
+    if(firstZone)  firstZone.classList.add('on');
+    refreshBookingBar();
+    document.querySelectorAll('.onb-slide').forEach(s=>{
+      s.classList.toggle('on', Number(s.dataset.idx) === 0);
+    });
+    document.querySelectorAll('.onb-dot').forEach((d,i)=>{
+      d.classList.toggle('on', i === 0);
+    });
+    document.getElementById('onb-cta').textContent = '다음';
+    Object.values(screens).forEach(s=>{ s.classList.remove('active','behind'); s.style.transform=''; s.style.opacity=''; });
+    screens.splash.classList.add('active');
+    current = 'splash';
+    document.body.classList.add('splash-active');
+    updatePresenterBar('splash');
+  }
+
+  function setOwnerMode(on){
+    go(on ? 'owner' : 'home');
+  }
+
+  // 체크아웃 평점 선택
+  function pickRate(el){
+    el.parentElement.querySelectorAll('.rate-emoji').forEach(b => b.classList.remove('on'));
+    el.classList.add('on');
+  }
+
+  // 사장님 운영 설정 - 좌석 토글
+  function toggleSeat(el){
+    el.classList.toggle('on');
+  }
+
+  // iOS 스위치 토글
+  function toggleSwitch(el){
+    el.classList.toggle('on');
+    el.classList.toggle('off');
+  }
+
+  // 스플래시 자동 전환: splash 화면 진입 후 1초 뒤 onb로
+  let splashTimer = null;
+  function armSplashAutoAdvance(){
+    if(splashTimer){ clearTimeout(splashTimer); splashTimer = null; }
+    splashTimer = setTimeout(() => {
+      if(current === 'splash') go('onb');
+    }, 1000);
+  }
+  // 페이지 첫 로드
+  if(current === 'splash'){
+    document.body.classList.add('splash-active');
+    armSplashAutoAdvance();
+  }
+</script>
+</body>
+</html>
